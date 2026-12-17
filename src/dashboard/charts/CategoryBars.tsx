@@ -1,0 +1,56 @@
+/**
+ * Ranked horizontal bars: how many scanned videos fell in each category. One series, one
+ * hue; the count sits at the bar's tip, the share appears on hover and is part of each
+ * row's accessible text.
+ */
+import { useState, type JSX } from 'react';
+import { categoryLabel, isCategoryId } from '../../rules/categories';
+import { formatCount, formatPercent } from '../../ui/format';
+
+const MAX_ROWS = 8;
+
+export function categoryName(id: string): string {
+  if (id === 'none') return 'No category';
+  if (id === 'other') return 'Other';
+  return isCategoryId(id) ? categoryLabel(id) : id;
+}
+
+export function CategoryBars({ byCategory }: { byCategory: Readonly<Record<string, number>> }): JSX.Element {
+  const [active, setActive] = useState<string | null>(null);
+  const sorted = Object.entries(byCategory)
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]);
+  if (sorted.length === 0) return <p className="muted">Nothing scanned yet. Browse YouTube and categories appear here.</p>;
+
+  const head = sorted.slice(0, MAX_ROWS);
+  const tail = sorted.slice(MAX_ROWS).reduce((sum, [, n]) => sum + n, 0);
+  const rows = tail > 0 ? [...head, ['other', tail] as [string, number]] : head;
+  const total = sorted.reduce((sum, [, n]) => sum + n, 0);
+  const max = Math.max(...rows.map(([, n]) => n), 1);
+
+  return (
+    <ul className="bar-list" aria-label="Videos scanned by category">
+      {rows.map(([id, n]) => (
+        <li
+          key={id}
+          className={`bar-row${active === id ? ' active' : ''}`}
+          onPointerEnter={() => setActive(id)}
+          onPointerLeave={() => setActive(null)}
+        >
+          <span className="bar-label">
+            {categoryName(id)}
+            <span className="visually-hidden">
+              : {formatCount(n)} videos, {formatPercent(n, total)} of all scanned
+            </span>
+          </span>
+          <span className="bar-track" aria-hidden="true">
+            {/* Leave room at the tip for the count label. */}
+            <span className="bar-fill" style={{ width: `max(2px, calc((100% - 72px) * ${(n / max).toFixed(4)}))` }} />
+            <span className="bar-value">{formatCount(n)}</span>
+            {active === id ? <span className="bar-tip">{formatPercent(n, total)} of scanned</span> : null}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -1,0 +1,96 @@
+import { useEffect, useState, type JSX } from 'react';
+import { sendRequest } from '../../shared/messages';
+import type { VideoRecord } from '../../shared/types';
+import { localDay } from '../../shared/utils/async';
+import { DecisionBadge, StatTile } from '../../ui/components';
+import { formatRelative, lastDays } from '../../ui/format';
+import { hiddenCount, useNow, useStats } from '../../ui/hooks';
+import { CategoryBars } from '../charts/CategoryBars';
+import { DailyChart } from '../charts/DailyChart';
+import { PageHeader, Section, type PageProps } from './shared';
+
+export function Overview({ settings, navigate }: PageProps): JSX.Element {
+  const stats = useStats();
+  const now = useNow();
+  const [recent, setRecent] = useState<VideoRecord[] | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    sendRequest({ type: 'get-history', query: { limit: 6 } })
+      .then((r) => {
+        if (alive) setRecent(r.records);
+      })
+      .catch(() => {
+        if (alive) setRecent([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [stats.total]);
+
+  const today = stats.daily[localDay(now)];
+  const rows = lastDays(7, now).map((day) => {
+    const c = stats.daily[day];
+    return { day, shown: c?.allowed ?? 0, hidden: c ? hiddenCount(c) : 0 };
+  });
+  const since = new Date(stats.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+  return (
+    <>
+      <PageHeader
+        title="Overview"
+        description={
+          settings.enabled
+            ? 'Only videos that match your approved categories and pass every safety check are shown.'
+            : 'Filtering is off. YouTube is not being filtered right now.'
+        }
+      />
+
+      <div className="kpi-row">
+        <StatTile label="Videos scanned" value={stats.total} note={`Since ${since}`} />
+        <StatTile label="Shown" value={stats.counts.allowed} />
+        <StatTile label="Hidden" value={hiddenCount(stats.counts)} note={`${stats.counts.unknown} not verified`} />
+        <StatTile label="Hidden today" value={today ? hiddenCount(today) : 0} />
+      </div>
+
+      <div className="two-col">
+        <Section title="Last 7 days" description="Each video is counted once per day.">
+          <DailyChart rows={rows} />
+        </Section>
+        <Section title="By category" description="Primary category of every scanned video, shown or hidden.">
+          <CategoryBars byCategory={stats.byCategory} />
+        </Section>
+      </div>
+
+      <Section
+        title="Recent activity"
+        actions={
+          <button type="button" className="btn small" onClick={() => navigate('history')}>
+            Open history
+          </button>
+        }
+      >
+        {recent === null ? (
+          <p className="muted">Loading…</p>
+        ) : recent.length === 0 ? (
+          <p className="muted">No videos checked yet.</p>
+        ) : (
+          <ul className="activity">
+            {recent.map((r) => (
+              <li key={r.videoId}>
+                <DecisionBadge decision={r.result.decision} />
+                <div className="activity-text">
+                  <div className="activity-title">{r.title || 'Untitled video'}</div>
+                  <div className="small muted">
+                    {r.channel.name || 'Unknown channel'} · {r.result.reason}
+                  </div>
+                </div>
+                <span className="small muted nowrap">{formatRelative(r.lastSeenAt)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+    </>
+  );
+}
