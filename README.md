@@ -45,7 +45,7 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 
 - Turn filtering on or off.
 - See the strictness level.
-- Switch categories and the Shorts mode.
+- Switch categories (grouped by section) and the Shorts mode. With all 27 categories listed, the popup scrolls.
 - See shown, hidden and checking counts for this tab, plus today's totals.
 - Open the settings page.
 
@@ -54,15 +54,34 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 | Page              | What it does                                                                                                                                                            |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview          | Totals, items hidden today, the last 7 days (chart and table), category distribution, recent activity                                                                   |
-| Categories        | The nine categories: Kids, Islamic, News, Travel, Technology, Education, Science, Documentaries, Sports. All are on by default                                          |
+| Categories        | 27 categories in seven sections, with "Approve all" and "Turn all off" per section, plus extra words per category. See [Categories](#categories)                     |
 | Approved channels | Channels that count towards a chosen category. **Approval never skips the safety checks**                                                                               |
 | Blocked channels  | Channels that are always hidden                                                                                                                                         |
 | Keyword rules     | Blocked words and phrases, allowed words, and extra words per category                                                                                                  |
 | History           | Each checked video with its decision and reason. You can approve or block the channel from here                                                                         |
-| Filtering         | Strictness (standard, strict, maximum); music and dance blocking; thumbnail check; Shorts mode; re-check all videos; reset                                              |
+| Filtering         | Strictness (standard, strict, maximum); music and dance filters; thumbnail check; Shorts mode; re-check all videos; reset                                               |
 | Privacy & AI      | History retention, export and import settings, delete data, optional AI review                                                                                          |
 
 **Shorts:** the choices are "Allow approved Shorts only" (the default) or "Block all Shorts". Shorts go through the same checks as ordinary videos.
+
+## Categories
+
+| Section              | Categories                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------- |
+| Kids & family        | **Kids**, Cartoons, Animation                                                                      |
+| Learning             | **Technology**, **Education**, **Science**, **Programming**, **History**, Business & finance       |
+| Faith                | **Islamic**                                                                                        |
+| News & documentaries | **News**, **Documentaries**                                                                        |
+| Sports & health      | **Sports**, Fitness, Health                                                                        |
+| Lifestyle & hobbies  | **Travel**, Cooking & food, Nature & animals, Arts & crafts, Home & garden, Cars & vehicles, Fashion & beauty |
+| Entertainment        | Movies & TV, Music, Comedy, Gaming, Vlogs & pop culture                                            |
+
+- **Bold** categories are on for a new install. If you already had the extension, your existing choices are kept and every newly added category starts off, Programming and History included. Turn on what you want on the Categories page or in the popup.
+- **Safety checks apply to every category.** Approving Music, Movies & TV or Cartoons never lets through adult, sexual or suggestive content, or dance videos while the dance filter is on. Adult animation (for example Family Guy or "adult cartoon") counts as adult content.
+- **Music:** turning the Music category on also turns off the "Hide music videos" filter, because the two would contradict each other. Turn Music off to hide music videos again.
+- **Overlapping categories do not hide each other.** Some categories are marked as related, for example Technology and Programming, or Kids and Cartoons. With Technology on and Programming off, a clear Technology video is still shown. It must still reach the confidence limit through Technology alone.
+- **Unrelated categories still compete.** With Gaming off, a video that looks as much like Gaming as like Technology stays hidden.
+- **Romance & dating** can never be approved.
 
 ## How a video is decided
 
@@ -71,8 +90,8 @@ The rules are applied in this order. The first rule that matches decides the res
 1. Shorts are turned off → **hidden**
 2. The channel is blocked → **hidden**
 3. A blocked term or phrase matches → **hidden**. This covers both the built-in safety terms and your own. Allowed keywords and approved channels cannot override it.
-4. A risk score (adult, sexual, suggestive, dance, music) is at or above the limit for the strictness level → **hidden**. This also applies to approved channels.
-5. The video looks like a category that can never be approved (entertainment, gaming, music, romance, fashion), or like a category you turned off, more than an approved one → **hidden**.
+4. A risk score (adult, sexual, suggestive, dance, music) is at or above the limit for the strictness level → **hidden**. This also applies to approved channels. The dance score counts only while the dance filter is on. The music score counts only while the music filter is on and the Music category is off.
+5. The video looks like Romance & dating (never approvable), or like a category you turned off, more than an approved one → **hidden**. A turned-off category that is related to the approved one does not count (see [Categories](#categories)).
 6. An enabled category matches with enough confidence → **shown**, unless the thumbnail check (if on) finds a risky thumbnail or fails. If the thumbnail check fails, the result is ERROR and the video stays hidden.
 7. Everything else → **UNKNOWN (hidden)**.
 
@@ -220,13 +239,18 @@ scripts/        build, icon generation, packaging
 
 ### Adding a category
 
-1. In `src/rules/categories.ts`, write a `CategoryDefinition<'your-id'>` with:
+1. In `src/rules/categories.ts`, write an `ApprovableDefinition<'your-id'>` with:
    - a label and a description
+   - `group`: the section it is listed under (`CATEGORY_GROUPS`)
+   - `defaultEnabled`: whether a new install starts with it on
+   - `related`: categories it overlaps with, which then do not hide each other. The relation works both ways
    - weighted terms
    - known channels
    - exclusion phrases
 2. Append it to `APPROVABLE_CATEGORIES`. The IDs, settings, popup and settings page all pick it up from there. A new category starts off for people who already have saved settings.
 3. Add tests in `tests/unit/classifiers.test.ts`: a typical title that matches, and a look-alike that must not.
+
+Cached decisions are keyed by the settings, `ENGINE_VERSION` and a hash of the built-in word lists (`src/rules/fingerprint.ts`). Editing terms, channels or exclusions therefore re-checks videos automatically. If you change scoring or threshold code, bump `ENGINE_VERSION` in `src/shared/constants.ts`.
 
 ### When YouTube changes its markup
 
@@ -239,10 +263,11 @@ So a YouTube redesign shows up as missing videos, never as unfiltered ones. The 
 
 ## Known limitations
 
-- **Not tested against live YouTube in this build.** The selectors follow the YouTube markup current at the time of writing and are covered by fixture tests, but they need checking in a real browser. Load the extension and check:
+- **YouTube markup changes often.** The selectors were checked against live YouTube in December 2026 and are covered by fixture tests. After a YouTube redesign, check:
   - Home, Search and a watch page
   - Shorts and a channel page
   - the miniplayer
+- **Non-English titles are often UNKNOWN.** The word lists include some Bengali, Hindi, Urdu and Arabic terms, but far fewer than English ones. Approve channels you trust, or add your own words per category.
 - **Text signals can be wrong.**
   - Titles and descriptions can be misleading. Strict mode and the built-in safety terms favour hiding (for example, any title containing "sex" is hidden, even educational ones).
   - The thumbnail check is a simple skin-tone heuristic: a weak signal, not image recognition.
