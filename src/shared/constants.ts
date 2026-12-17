@@ -1,7 +1,7 @@
 import type { RiskScores, Strictness } from './types';
 
 /** Bump when classification logic changes so cached decisions are recomputed. */
-export const ENGINE_VERSION = 'e1';
+export const ENGINE_VERSION = 'e2';
 
 export const STORAGE_KEYS = {
   settings: 'ysf.settings',

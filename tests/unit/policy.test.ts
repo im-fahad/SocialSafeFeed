@@ -47,6 +47,19 @@ describe('riskScreen', () => {
     expect(riskScreen({ ...NO_RISK, music: 1, dance: 1 }, s, strict)).toBeNull();
   });
 
+  it('steps the music filter aside when the Music category is approved, but keeps dance and safety checks', () => {
+    const s = makeSettings((x) => (x.categories.music = true));
+    expect(s.blockMusic).toBe(true);
+    expect(activeRiskDimensions(s)).toEqual(['adult', 'sexual', 'suggestive', 'dance']);
+    expect(riskScreen({ ...NO_RISK, music: 1 }, s, strict)).toBeNull();
+    expect(riskScreen({ ...NO_RISK, music: 1, dance: 0.9 }, s, strict)?.decision).toBe('BLOCKED');
+    expect(riskScreen({ ...NO_RISK, music: 1, suggestive: 0.9 }, s, strict)?.decision).toBe('BLOCKED');
+  });
+
+  it('keeps the music filter while the Music category is off', () => {
+    expect(activeRiskDimensions(makeSettings())).toContain('music');
+  });
+
   it('stricter profiles block lower risk', () => {
     const s = makeSettings();
     const risk = { ...NO_RISK, adult: 0.35 };
@@ -72,15 +85,50 @@ describe('categoryDecision (strict allowlist)', () => {
     expect(d).toMatchObject({ decision: 'UNKNOWN', reasonCode: 'low-confidence' });
   });
 
-  it('competing restricted categories lower confidence', () => {
+  it('competing turned-off categories lower confidence', () => {
     const d = categoryDecision(categories({ technology: 0.7, gaming: 0.55 }), null, s, strict);
     expect(d.decision).toBe('UNKNOWN');
     expect(d.reason).toContain('Gaming');
   });
 
+  it('competing restricted categories lower confidence', () => {
+    const d = categoryDecision(categories({ technology: 0.7, romance: 0.55 }), null, s, strict);
+    expect(d.decision).toBe('UNKNOWN');
+    expect(d.reason).toContain('Romance');
+  });
+
   it('blocks when a restricted category clearly wins', () => {
-    const d = categoryDecision(categories({ technology: 0.4, gaming: 0.9 }), null, s, strict);
-    expect(d).toMatchObject({ decision: 'BLOCKED', reasonCode: 'restricted-category', category: 'gaming' });
+    const d = categoryDecision(categories({ technology: 0.4, romance: 0.9 }), null, s, strict);
+    expect(d).toMatchObject({ decision: 'BLOCKED', reasonCode: 'restricted-category', category: 'romance' });
+  });
+
+  it('blocks when a turned-off category such as Gaming clearly wins', () => {
+    const d = categoryDecision(categories({ kids: 0.85, gaming: 0.9 }), null, s, strict);
+    expect(d).toMatchObject({ decision: 'BLOCKED', reasonCode: 'category-disabled', category: 'gaming' });
+  });
+
+  it('a turned-off related category neither competes nor blocks', () => {
+    const off = makeSettings((x) => (x.categories.programming = false));
+    const d = categoryDecision(categories({ technology: 0.7, programming: 0.97 }), null, off, strict);
+    expect(d).toMatchObject({ decision: 'ALLOWED', category: 'technology', confidence: 0.7 });
+  });
+
+  it('a related category does not lift a weak enabled match', () => {
+    const d = categoryDecision(categories({ kids: 0.4, cartoons: 0.95 }), null, s, strict);
+    expect(d.decision).toBe('UNKNOWN');
+  });
+
+  it('with nothing enabled matching, a related turned-off category still explains the block', () => {
+    const d = categoryDecision(categories({ cartoons: 0.95 }), null, s, strict);
+    expect(d).toMatchObject({ decision: 'BLOCKED', reasonCode: 'category-disabled', category: 'cartoons' });
+  });
+
+  it('allows a newly approved category', () => {
+    const on = makeSettings((x) => (x.categories.cartoons = true));
+    expect(categoryDecision(categories({ kids: 0.4, cartoons: 0.95 }), null, on, strict)).toMatchObject({
+      decision: 'ALLOWED',
+      category: 'cartoons',
+    });
   });
 
   it('blocks a category the user turned off', () => {

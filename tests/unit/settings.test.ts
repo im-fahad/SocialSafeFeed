@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { approveChannel, blockChannel } from '../../src/dashboard/pages/Channels';
 import { channelKey, channelMatches, parseChannelInput } from '../../src/rules/channel-identity';
-import { APPROVABLE_CATEGORIES, APPROVABLE_CATEGORY_IDS } from '../../src/rules/categories';
+import {
+  APPROVABLE_CATEGORIES,
+  APPROVABLE_CATEGORY_IDS,
+  CATEGORY_GROUPS,
+  RESTRICTED_CATEGORY_IDS,
+  areRelated,
+  categoriesInGroup,
+  isApprovableCategory,
+  relatedCategories,
+} from '../../src/rules/categories';
 import {
   defaultSettings,
   rulesFingerprint,
@@ -10,6 +19,7 @@ import {
   settingsForExport,
   settingsFromImport,
 } from '../../src/shared/settings';
+import { BUILT_IN_RULE_TABLES, BUILT_IN_RULES_HASH, ruleTablesHash } from '../../src/rules/fingerprint';
 import { makeSettings } from '../helpers';
 
 describe('defaults', () => {
@@ -21,10 +31,46 @@ describe('defaults', () => {
     expect(s.ai).toMatchObject({ provider: 'none', cloudConsent: false });
   });
 
-  it('cover all nine configurable categories', () => {
-    expect(APPROVABLE_CATEGORY_IDS).toEqual(['kids', 'islamic', 'news', 'travel', 'technology', 'education', 'science', 'documentaries', 'sports']);
+  const ORIGINAL_NINE = ['kids', 'islamic', 'news', 'travel', 'technology', 'education', 'science', 'documentaries', 'sports'];
+
+  it('cover every configurable category, original nine first', () => {
+    expect(APPROVABLE_CATEGORY_IDS.slice(0, 9)).toEqual(ORIGINAL_NINE);
+    expect(APPROVABLE_CATEGORY_IDS).toEqual(
+      expect.arrayContaining(['movies', 'music', 'cartoons', 'animation', 'programming', 'health', 'fitness', 'gaming']),
+    );
+    expect(new Set(APPROVABLE_CATEGORY_IDS).size).toBe(APPROVABLE_CATEGORY_IDS.length);
     expect(APPROVABLE_CATEGORIES.map((c) => c.id)).toEqual([...APPROVABLE_CATEGORY_IDS]);
     expect(Object.keys(defaultSettings().categories)).toEqual([...APPROVABLE_CATEGORY_IDS]);
+  });
+
+  it('enable the original nine plus Programming and History on a fresh install, nothing else', () => {
+    const on = APPROVABLE_CATEGORY_IDS.filter((id) => defaultSettings().categories[id]);
+    expect(on.sort()).toEqual([...ORIGINAL_NINE, 'programming', 'history'].sort());
+  });
+
+  it('place every category in exactly one known section, with no empty sections', () => {
+    const groups = CATEGORY_GROUPS.map((g) => g.id);
+    for (const c of APPROVABLE_CATEGORIES) expect(groups).toContain(c.group);
+    const listed = CATEGORY_GROUPS.flatMap((g) => categoriesInGroup(g.id).map((c) => c.id));
+    expect(listed.sort()).toEqual([...APPROVABLE_CATEGORY_IDS].sort());
+    for (const g of CATEGORY_GROUPS) expect(categoriesInGroup(g.id).length).toBeGreaterThan(0);
+  });
+
+  it('relate only approvable categories, symmetrically', () => {
+    for (const c of APPROVABLE_CATEGORIES) {
+      for (const other of c.related) {
+        expect(isApprovableCategory(other), `${c.id} → ${other}`).toBe(true);
+        expect(areRelated(other, c.id)).toBe(true);
+      }
+    }
+    expect(relatedCategories('programming')).toEqual(expect.arrayContaining(['technology', 'education']));
+    expect(areRelated('music', 'kids')).toBe(false);
+    expect(areRelated('kids', 'kids')).toBe(false);
+  });
+
+  it('keep Romance & dating never approvable', () => {
+    expect(RESTRICTED_CATEGORY_IDS).toEqual(['romance']);
+    expect(isApprovableCategory('romance')).toBe(false);
   });
 });
 
@@ -52,7 +98,7 @@ describe('sanitizeSettings', () => {
   it('drops invalid channel and keyword entries', () => {
     const s = sanitizeSettings({
       ...defaultSettings(),
-      channels: { approved: [{ name: 'A', category: 'gaming' }, { name: 'B', category: 'science' }], blocked: [{}, { handle: '@x' }, { handle: '@spacelab' }] },
+      channels: { approved: [{ name: 'A', category: 'romance' }, { name: 'B', category: 'science' }], blocked: [{}, { handle: '@x' }, { handle: '@spacelab' }] },
       keywords: { blocked: ['  Prank ', '', '!!!', 42], allowed: [], blockedPhrases: [], category: {} },
     });
     expect(s.channels.approved.map((c) => c.name)).toEqual(['B']);
@@ -103,6 +149,17 @@ describe('rulesFingerprint', () => {
     expect(rulesFingerprint(makeSettings((s) => (s.cacheEpoch = 1)))).not.toBe(base);
     expect(rulesFingerprint(makeSettings((s) => (s.enabled = false)))).toBe(base);
     expect(rulesFingerprint(makeSettings((s) => (s.ai.dailyLimit = 50)))).toBe(base);
+  });
+
+  it('changes when a built-in word list changes', () => {
+    expect(ruleTablesHash(structuredClone(BUILT_IN_RULE_TABLES))).toBe(BUILT_IN_RULES_HASH);
+    const changed = {
+      ...BUILT_IN_RULE_TABLES,
+      approvable: BUILT_IN_RULE_TABLES.approvable.map((c) =>
+        c.id === 'music' ? { ...c, terms: [...c.terms, ['new music term', 0.9]] } : c,
+      ),
+    };
+    expect(ruleTablesHash(changed)).not.toBe(BUILT_IN_RULES_HASH);
   });
 });
 

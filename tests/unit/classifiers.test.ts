@@ -98,9 +98,61 @@ describe('CategoryClassifier', () => {
     expect(classify('Rocket League ranked gameplay').scores.science).toBe(0);
   });
 
-  it('scores restricted categories', () => {
+  it('scores entertainment-type categories', () => {
     expect(classify('Minecraft lets play episode 4').scores.gaming).toBeGreaterThan(0.8);
     expect(classify('Funny prank on my brother').scores.entertainment).toBeGreaterThan(0.6);
+    expect(classify('How to flirt on a first date').scores.romance).toBeGreaterThan(0.8);
+  });
+
+  const top = (out: ReturnType<typeof classify>): string =>
+    Object.entries(out.scores).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+
+  it.each([
+    ['Spider-Man: Beyond the Spider-Verse | Official Trailer', 'movies'],
+    ['Inception ending explained', 'movies'],
+    ['Coke Studio Bangla | Season 3 | Official Music Video', 'music'],
+    ['Patar Bashori | Coke Studio Bangla | Season 4', 'music'],
+    ['Learn guitar: easy guitar lesson for beginners', 'music'],
+    ['Tom and Jerry | Classic Cartoon Compilation', 'cartoons'],
+    ['Gopal Bhar | Bangla cartoon full episode', 'cartoons'],
+    ['ঠাকুরমার ঝুলি | বাংলা কার্টুন', 'cartoons'],
+    ['How Pixar makes a 3D animation shot', 'animation'],
+    ['Stop motion animated short film', 'animation'],
+    ['JavaScript tutorial for beginners', 'programming'],
+    ['LeetCode 75: two pointers in Python', 'programming'],
+    ['React JS crash course 2026', 'programming'],
+    ['The fall of the Ottoman Empire explained', 'history'],
+    ['Ancient Egypt: history of the pharaohs', 'history'],
+    ['20 minute full body home workout, no equipment', 'fitness'],
+    ['Yoga for beginners: morning stretching routine', 'fitness'],
+    ['Doctor explains: symptoms of diabetes', 'health'],
+    ['Mental health: how to manage anxiety', 'health'],
+    ['Easy chicken biryani recipe', 'cooking'],
+    ['Chocolate cake recipe: baking at home', 'cooking'],
+    ['Wild animals of the African safari', 'nature'],
+    ['How to draw a cat step by step: drawing tutorial', 'crafts'],
+    ['Origami crane: easy paper craft', 'crafts'],
+    ['Balcony vegetable garden tour', 'home'],
+    ['2026 Toyota Camry car review and test drive', 'cars'],
+    ['How index funds work: personal finance basics', 'finance'],
+    ['Stand up comedy special: best jokes', 'comedy'],
+    ['Daily vlog: 24 hour challenge with my friends', 'entertainment'],
+    ['Hijab tutorial: modest fashion outfits', 'fashion'],
+  ])('puts "%s" in %s', (title, expected) => {
+    expect(top(classify(title))).toBe(expected);
+  });
+
+  it('uses exclusions for the new categories', () => {
+    expect(classify('Use promo code SAVE10 at checkout').scores.programming).toBe(0);
+    expect(classify('Messi made history tonight').scores.history).toBe(0);
+    expect(classify('Political cartoons of the week').scores.cartoons).toBe(0);
+    expect(classify('Best martial arts moves').scores.crafts).toBe(0);
+  });
+
+  it('lets a well-known channel seed every category it fits', () => {
+    const out = classify('New video', { channel: { name: 'BBC Earth', handle: null, id: null } });
+    expect(out.scores.documentaries).toBeGreaterThan(0.7);
+    expect(out.scores.nature).toBeGreaterThan(0.7);
   });
 
   it('adds a category signal for an approved channel but nothing else', () => {

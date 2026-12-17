@@ -15,6 +15,7 @@
 import {
   APPROVABLE_CATEGORY_IDS,
   RESTRICTED_CATEGORY_IDS,
+  areRelated,
   categoryLabel,
   isApprovableCategory,
   type CategoryId,
@@ -69,12 +70,20 @@ export function preScreen(
   return null;
 }
 
-/** Which risk dimensions can block under the current settings, in precedence order. */
+/**
+ * Which risk dimensions can block under the current settings, in precedence order.
+ * Approving the Music category is an explicit choice to see music, so the music filter
+ * steps aside; adult, sexual, suggestive and (if on) dance checks still apply.
+ */
 export function activeRiskDimensions(settings: Settings): RiskDimension[] {
   const dims: RiskDimension[] = ['adult', 'sexual', 'suggestive'];
   if (settings.blockDance) dims.push('dance');
-  if (settings.blockMusic) dims.push('music');
+  if (musicFilterActive(settings)) dims.push('music');
   return dims;
+}
+
+export function musicFilterActive(settings: Settings): boolean {
+  return settings.blockMusic && !settings.categories.music;
 }
 
 /** Step 4: risk always takes precedence over category approval. */
@@ -124,7 +133,10 @@ export function categoryDecision(
   const enabled = APPROVABLE_CATEGORY_IDS.filter((id) => settings.categories[id]);
   const disabled = APPROVABLE_CATEGORY_IDS.filter((id) => !settings.categories[id]);
   const topEnabled = top(enabled, scores);
-  const topDisabled = top(disabled, scores);
+  // A turned-off category that overlaps the best enabled one (Programming vs Technology,
+  // Cartoons vs Kids) is not a rival: the enabled category still has to match on its own.
+  const rivals = topEnabled.score > 0 ? disabled.filter((id) => !areRelated(id, topEnabled.id)) : disabled;
+  const topDisabled = top(rivals, scores);
   const topRestricted = top(RESTRICTED_CATEGORY_IDS, scores);
   const competitor = Math.max(topDisabled.score, topRestricted.score);
   const effective = topEnabled.score * (1 - thresholds.competitionPenalty * competitor);

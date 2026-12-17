@@ -5,8 +5,14 @@
  * another extension page, or corrupted. sanitizeSettings() always returns a complete, valid
  * object and falls back to strict defaults for anything it cannot read.
  */
-import { APPROVABLE_CATEGORY_IDS, isApprovableCategory, type ApprovableCategoryId } from '../rules/categories';
+import {
+  APPROVABLE_CATEGORIES,
+  APPROVABLE_CATEGORY_IDS,
+  isApprovableCategory,
+  type ApprovableCategoryId,
+} from '../rules/categories';
 import { channelKey, normalizeChannelId, normalizeHandle } from '../rules/channel-identity';
+import { BUILT_IN_RULES_HASH } from '../rules/fingerprint';
 import { AI_DAILY_LIMIT, ANTHROPIC_MODELS, DEFAULT_ANTHROPIC_MODEL, ENGINE_VERSION, LIMITS } from './constants';
 import type {
   AiMode,
@@ -30,7 +36,7 @@ export function defaultSettings(): Settings {
   return {
     schemaVersion: 1,
     enabled: true,
-    categories: categoryRecord(() => true),
+    categories: categoryRecord((id) => APPROVABLE_CATEGORIES.some((c) => c.id === id && c.defaultEnabled)),
     shortsMode: 'approved-only',
     strictness: 'strict',
     blockMusic: true,
@@ -234,6 +240,7 @@ export function settingsFromImport(raw: unknown): Settings | null {
 export function rulesFingerprint(settings: Settings): string {
   const relevant = {
     engine: ENGINE_VERSION,
+    rules: BUILT_IN_RULES_HASH,
     categories: settings.categories,
     shortsMode: settings.shortsMode,
     strictness: settings.strictness,

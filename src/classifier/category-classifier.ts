@@ -32,7 +32,8 @@ export class CategoryClassifier implements TextClassifier<CategoryOutput> {
   readonly id = 'category';
   private readonly terms: PhraseMatcher<TermData>;
   private readonly exclusions: PhraseMatcher<CategoryId>;
-  private readonly seeds = new Map<string, CategoryId>();
+  /** Well-known channel → the categories it indicates (a channel can fit several, e.g. BBC Earth). */
+  private readonly seeds = new Map<string, CategoryId[]>();
 
   constructor(
     keywordRules: KeywordRules,
@@ -46,7 +47,10 @@ export class CategoryClassifier implements TextClassifier<CategoryOutput> {
       for (const phrase of def.exclude) exclusionEntries.push({ phrase, data: category });
       for (const ch of def.channels) {
         const key = ch.startsWith('@') ? normalizeHandle(ch) : normalizeName(ch);
-        if (key && !this.seeds.has(key)) this.seeds.set(key, category);
+        if (!key) continue;
+        const list = this.seeds.get(key) ?? [];
+        if (!list.includes(category)) list.push(category);
+        this.seeds.set(key, list);
       }
     }
     for (const [category, list] of Object.entries(keywordRules.category) as [ApprovableCategoryId, string[]][]) {
@@ -81,16 +85,17 @@ export class CategoryClassifier implements TextClassifier<CategoryOutput> {
       (matched[b.category] ??= []).push(b.term);
     }
 
-    const seedCategory =
+    const seedCategories =
       (video.channelHandle ? this.seeds.get(video.channelHandle) : undefined) ??
       (video.channelName ? this.seeds.get(video.channelName) : undefined) ??
-      null;
-    if (seedCategory) {
-      const list = evidence.get(seedCategory) ?? [];
+      [];
+    for (const seed of seedCategories) {
+      const list = evidence.get(seed) ?? [];
       list.push(CHANNEL_SIGNAL.seed);
-      evidence.set(seedCategory, list);
-      (matched[seedCategory] ??= []).push(`channel: ${video.meta.channel.name || video.channelHandle || ''}`);
+      evidence.set(seed, list);
+      (matched[seed] ??= []).push(`channel: ${video.meta.channel.name || video.channelHandle || ''}`);
     }
+    const seedCategory = seedCategories[0] ?? null;
 
     const approvedChannel = findApprovedChannel(video.meta.channel, this.approvedChannels);
     if (approvedChannel) {

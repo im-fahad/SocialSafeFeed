@@ -210,3 +210,55 @@ describe('result shape', () => {
     expect(engine(makeSettings((s) => (s.privacy.historyRetentionDays = 30))).rulesVersion).toBe(engine().rulesVersion);
   });
 });
+
+describe('selectable categories', () => {
+  const ch = { name: 'Some Channel', handle: null, id: null };
+  const title = (t: string): VideoMetadata => makeMeta({ title: t, channel: ch });
+
+  it('hides a new category until the user turns it on', async () => {
+    const cartoon = title('Tom and Jerry | Classic Cartoon Compilation');
+    expect(await decide(engine(), cartoon)).not.toBe('ALLOWED');
+    expect(await decide(engine(makeSettings((s) => (s.categories.cartoons = true))), cartoon)).toBe('ALLOWED');
+  });
+
+  it('shows music only when the Music category is on, and still hides dance and explicit music videos', async () => {
+    const song = title('Coke Studio Bangla | Season 3 | Official Music Video');
+    expect(await decide(engine(), song)).toBe('BLOCKED');
+    const musicOn = engine(makeSettings((s) => (s.categories.music = true)));
+    expect(await decide(musicOn, song)).toBe('ALLOWED');
+    expect(await decide(musicOn, title('Dance cover | Official Music Video'))).toBe('BLOCKED');
+    expect(await decide(musicOn, title('New song (Explicit) | Official Music Video'))).toBe('BLOCKED');
+    expect(await decide(musicOn, title('Item song | Official Music Video'))).toBe('BLOCKED');
+  });
+
+  it('keeps coding videos visible through Technology for users who have not turned Programming on', async () => {
+    const upgraded = makeSettings((s) => (s.categories.programming = false));
+    expect(await decide(engine(upgraded), title('React JS crash course'))).toBe('ALLOWED');
+  });
+
+  it('turning a category off hides content that is mostly that category', async () => {
+    const gaming = title('Minecraft for kids: lets play gameplay');
+    expect(await decide(engine(), gaming)).toBe('BLOCKED');
+  });
+
+  it('safety checks still win inside newly approved categories', async () => {
+    const all = makeSettings((s) => {
+      for (const id of Object.keys(s.categories) as (keyof typeof s.categories)[]) s.categories[id] = true;
+    });
+    const e = engine(all);
+    expect(await decide(e, title('Family Guy funniest moments | cartoon compilation'))).toBe('BLOCKED');
+    expect(await decide(e, title('Adult animation short film'))).toBe('BLOCKED');
+    expect(await decide(e, title('Hot scenes from the movie | Official trailer'))).toBe('BLOCKED');
+    expect(await decide(e, title('Gym girl workout routine'))).toBe('BLOCKED');
+    expect(await decide(e, title('Animals mating in the wild'))).toBe('BLOCKED');
+    expect(await decide(e, title('Anime fan service moments'))).toBe('BLOCKED');
+    expect(await decide(e, title('Tom and Jerry | Classic Cartoon Compilation'))).toBe('ALLOWED');
+  });
+
+  it('Romance & dating can never be approved', async () => {
+    const all = makeSettings((s) => {
+      for (const id of Object.keys(s.categories) as (keyof typeof s.categories)[]) s.categories[id] = true;
+    });
+    expect(await decide(engine(all), title('How to flirt on a first date'))).not.toBe('ALLOWED');
+  });
+});
