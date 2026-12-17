@@ -1,0 +1,111 @@
+/**
+ * Builds the unpacked extension into dist/.
+ *
+ *   node scripts/build.mjs           production build (minified)
+ *   node scripts/build.mjs --watch   development build, rebuilt on change
+ *
+ * Output: manifest.json, background.js, content.js, content.css, popup.{html,js,css},
+ * dashboard.{html,js,css} and icons/. Every script is bundled; nothing is loaded remotely.
+ */
+import * as esbuild from 'esbuild';
+import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { writeIcons } from './generate-icons.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const dist = path.join(root, 'dist');
+const watch = process.argv.includes('--watch');
+const production = !watch;
+
+async function buildContentCss() {
+  // css.ts is plain TypeScript with no browser dependencies: bundle it in memory and run it.
+  const result = await esbuild.build({
+    entryPoints: [path.join(root, 'src/content/css.ts')],
+    bundle: true,
+    format: 'esm',
+    platform: 'neutral',
+    write: false,
+    logLevel: 'silent',
+  });
+  const code = result.outputFiles[0].text;
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+  return mod.buildContentCss();
+}
+
+async function writeStatic() {
+  const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+  const manifest = JSON.parse(await readFile(path.join(root, 'src/manifest.json'), 'utf8'));
+  manifest.version = pkg.version;
+  await Promise.all([
+    writeFile(path.join(dist, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`),
+    writeFile(path.join(dist, 'content.css'), await buildContentCss()),
+    copyFile(path.join(root, 'src/popup/popup.html'), path.join(dist, 'popup.html')),
+    copyFile(path.join(root, 'src/dashboard/dashboard.html'), path.join(dist, 'dashboard.html')),
+    writeIcons(path.join(dist, 'icons')),
+  ]);
+}
+
+/** Fails the build if a bundle contains dynamic code evaluation or a remote script URL. */
+async function checkBundles() {
+  const forbidden = [/\beval\(/, /\bnew Function\(/, /<script[^>]+src=["']https?:/i, /importScripts\(/];
+  const problems = [];
+  for (const file of await readdir(dist)) {
+    if (!/\.(js|html)$/.test(file)) continue;
+    const text = await readFile(path.join(dist, file), 'utf8');
+    for (const pattern of forbidden) if (pattern.test(text)) problems.push(`${file}: matches ${pattern}`);
+  }
+  if (problems.length > 0) throw new Error(`Unsafe code found in the build:\n${problems.join('\n')}`);
+}
+
+const staticFiles = {
+  name: 'static-files',
+  setup(build) {
+    build.onEnd(async (result) => {
+      if (result.errors.length > 0) return;
+      try {
+        await writeStatic();
+        await checkBundles();
+        if (watch) console.log(`[${new Date().toLocaleTimeString()}] rebuilt`);
+      } catch (error) {
+        console.error(error);
+        if (!watch) process.exitCode = 1;
+      }
+    });
+  },
+};
+
+const options = {
+  entryPoints: {
+    background: path.join(root, 'src/background/service-worker.ts'),
+    content: path.join(root, 'src/content/index.ts'),
+    popup: path.join(root, 'src/popup/main.tsx'),
+    dashboard: path.join(root, 'src/dashboard/main.tsx'),
+  },
+  outdir: dist,
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: ['chrome120'],
+  jsx: 'automatic',
+  minify: production,
+  sourcemap: production ? false : 'inline',
+  legalComments: production ? 'none' : 'inline',
+  charset: 'utf8',
+  define: { 'process.env.NODE_ENV': JSON.stringify(production ? 'production' : 'development') },
+  logLevel: 'info',
+  plugins: [staticFiles],
+};
+
+await rm(dist, { recursive: true, force: true });
+await mkdir(dist, { recursive: true });
+
+if (watch) {
+  const ctx = await esbuild.context(options);
+  await ctx.watch();
+  console.log('Watching for changes. Load dist/ as an unpacked extension.');
+} else {
+  const result = await esbuild.build(options);
+  if (result.errors.length > 0 || process.exitCode) process.exit(1);
+  console.log('Build complete: dist/');
+}
