@@ -1,0 +1,212 @@
+/**
+ * End-to-end behaviour of the classification engine with fake thumbnail and AI stages.
+ */
+import { describe, expect, it } from 'vitest';
+import { ClassificationEngine, type EngineDeps } from '../../src/classifier/classification-engine';
+import { channelKey } from '../../src/rules/channel-identity';
+import type { Settings, VideoMetadata } from '../../src/shared/types';
+import { FakeAi, FakeThumbnail, NO_RISK, REVEALING_THUMB, makeMeta, makeSettings, verdict } from '../helpers';
+
+function engine(settings: Settings = makeSettings(), deps: Partial<EngineDeps> = {}): ClassificationEngine {
+  return new ClassificationEngine(settings, { thumbnail: new FakeThumbnail(), ai: null, now: () => 1_000, ...deps });
+}
+
+const SCIENCE = makeMeta({ title: 'How black holes work - astrophysics explained', channel: { name: 'Space Lab', handle: null, id: null } });
+const VAGUE = makeMeta({ title: 'Episode 12', channel: { name: 'Some Channel', handle: null, id: null } });
+
+async function decide(e: ClassificationEngine, meta: VideoMetadata): Promise<string> {
+  return (await e.classify(meta)).result.decision;
+}
+
+describe('strict allowlist', () => {
+  it('shows only approved, clearly categorised content', async () => {
+    const e = engine();
+    expect(await decide(e, SCIENCE)).toBe('ALLOWED');
+    expect(await decide(e, VAGUE)).toBe('UNKNOWN');
+    expect(await decide(e, makeMeta({ title: 'Minecraft lets play part 7' }))).toBe('BLOCKED');
+  });
+
+  it('hides everything outside the enabled categories', async () => {
+    const e = engine(makeSettings((s) => (s.categories.science = false)));
+    expect(await decide(e, SCIENCE)).not.toBe('ALLOWED');
+  });
+
+  it('treats a missing title as UNKNOWN, not ALLOWED', async () => {
+    const e = engine();
+    const out = await e.classify(makeMeta({ title: '', channel: { name: 'NASA', handle: '@nasa', id: null } }));
+    expect(out.result).toMatchObject({ decision: 'UNKNOWN', reasonCode: 'metadata-missing' });
+  });
+
+  it('does not trust category words alone when the content is risky', async () => {
+    const e = engine();
+    const out = await e.classify(makeMeta({ title: 'Science experiment bikini edition' }));
+    expect(out.result.decision).toBe('BLOCKED');
+    expect(out.result.reasonCode).toBe('risk');
+  });
+
+  it('hides dance and music videos by default', async () => {
+    const e = engine();
+    expect(await decide(e, makeMeta({ title: 'Cricket team celebration dance challenge' }))).toBe('BLOCKED');
+    expect(await decide(e, makeMeta({ title: 'Football anthem (Official Music Video)' }))).toBe('BLOCKED');
+  });
+});
+
+describe('precedence', () => {
+  it('blocked safety terms override allowed keywords', async () => {
+    const e = engine(makeSettings((s) => (s.keywords.allowed = ['robotics'])));
+    const out = await e.classify(makeMeta({ title: 'Robotics nsfw build' }));
+    expect(out.result).toMatchObject({ decision: 'BLOCKED', reasonCode: 'blocked-term' });
+  });
+
+  it('an approved channel is still checked for inappropriate content', async () => {
+    const ref = { name: 'Trusted Science', handle: '@trustedscience', id: null };
+    const settings = makeSettings((s) => {
+      s.channels.approved = [{ ...ref, key: channelKey(ref), category: 'science', addedAt: 1 }];
+    });
+    const e = engine(settings);
+    expect(await decide(e, makeMeta({ title: 'Lab day 4', channel: ref }))).toBe('ALLOWED');
+    expect(await decide(e, makeMeta({ title: 'Lab day 5: sexy lab coats', channel: ref }))).toBe('BLOCKED');
+    expect(await decide(e, makeMeta({ title: 'Lab day 6: bikini special', channel: ref }))).toBe('BLOCKED');
+  });
+
+  it('an approved channel does not make a gaming video allowed when gaming clearly dominates', async () => {
+    const ref = { name: 'Trusted Science', handle: '@trustedscience', id: null };
+    const settings = makeSettings((s) => {
+      s.channels.approved = [{ ...ref, key: channelKey(ref), category: 'science', addedAt: 1 }];
+    });
+    const out = await engine(settings).classify(makeMeta({ title: 'Fortnite gameplay walkthrough lets play', channel: ref }));
+    expect(out.result.decision).not.toBe('ALLOWED');
+  });
+
+  it('a blocked channel hides even approved-category content', async () => {
+    const ref = { name: 'Space Lab', handle: null, id: null };
+    const e = engine(makeSettings((s) => (s.channels.blocked = [{ ...ref, key: channelKey(ref), addedAt: 1 }])));
+    expect((await e.classify(SCIENCE)).result.reasonCode).toBe('channel-blocked');
+  });
+});
+
+describe('Shorts', () => {
+  it('blocks every Short in block-all mode', async () => {
+    const e = engine(makeSettings((s) => (s.shortsMode = 'block-all')));
+    expect((await e.classify({ ...SCIENCE, isShort: true })).result.reasonCode).toBe('shorts-disabled');
+  });
+
+  it('applies the normal strict checks to Shorts in approved-only mode', async () => {
+    const e = engine();
+    expect(await decide(e, { ...SCIENCE, isShort: true })).toBe('ALLOWED');
+    expect(await decide(e, { ...VAGUE, isShort: true })).toBe('UNKNOWN');
+    expect(await decide(e, makeMeta({ title: 'Twerk tutorial #shorts', isShort: true }))).toBe('BLOCKED');
+  });
+});
+
+describe('thumbnail stage', () => {
+  it('blocks an otherwise allowed video with a revealing thumbnail', async () => {
+    const e = engine(makeSettings(), { thumbnail: new FakeThumbnail(REVEALING_THUMB) });
+    const out = await e.classify(SCIENCE);
+    expect(out.result.decision).toBe('BLOCKED');
+    expect(out.result.reason).toMatch(/^Thumbnail/);
+  });
+
+  it('fails closed: a thumbnail failure turns ALLOWED into ERROR (hidden) and marks it transient', async () => {
+    const e = engine(makeSettings(), { thumbnail: new FakeThumbnail(new Error('network down')) });
+    const out = await e.classify(SCIENCE);
+    expect(out.result).toMatchObject({ decision: 'ERROR', reasonCode: 'classifier-error', transient: true });
+  });
+
+  it('times out a hanging thumbnail check as ERROR', async () => {
+    const hanging = { analyze: () => new Promise<never>(() => undefined) };
+    const e = engine(makeSettings(), { thumbnail: hanging, timeouts: { thumbnailMs: 20 } });
+    expect((await e.classify(SCIENCE)).result.decision).toBe('ERROR');
+  });
+
+  it('skips the thumbnail for items that are already hidden and when disabled', async () => {
+    const thumb = new FakeThumbnail();
+    await engine(makeSettings(), { thumbnail: thumb }).classify(VAGUE);
+    expect(thumb.calls).toBe(0);
+    await engine(makeSettings((s) => (s.thumbnailAnalysis = false)), { thumbnail: thumb }).classify(SCIENCE);
+    expect(thumb.calls).toBe(0);
+  });
+
+  it('reuses cached thumbnail features', async () => {
+    const thumb = new FakeThumbnail();
+    const out = await engine(makeSettings(), { thumbnail: thumb }).classify(SCIENCE, { thumbnail: REVEALING_THUMB });
+    expect(thumb.calls).toBe(0);
+    expect(out.result.decision).toBe('BLOCKED');
+  });
+});
+
+describe('AI stage', () => {
+  const withAi = (ai: FakeAi, mutate?: (s: Settings) => void): ClassificationEngine =>
+    engine(makeSettings((s) => {
+      s.ai.provider = 'chrome-builtin';
+      mutate?.(s);
+    }), { ai });
+
+  it('can promote an UNKNOWN item to ALLOWED', async () => {
+    const ai = new FakeAi(verdict({ category: 'education', confidence: 0.95 }));
+    const out = await withAi(ai).classify(VAGUE);
+    expect(out.result).toMatchObject({ decision: 'ALLOWED', reasonCode: 'ai-approved' });
+    expect(out.aiVerdict?.category).toBe('education');
+  });
+
+  it('is not asked about items that are already allowed or blocked (unknown-only mode)', async () => {
+    const ai = new FakeAi();
+    await withAi(ai).classify(SCIENCE);
+    await withAi(ai).classify(makeMeta({ title: 'nsfw clip' }));
+    expect(ai.calls).toBe(0);
+  });
+
+  it('cannot override local risk', async () => {
+    const ai = new FakeAi(verdict({ category: 'science', confidence: 1 }));
+    const out = await withAi(ai).classify(makeMeta({ title: 'Seductive science' }));
+    expect(out.result.decision).toBe('BLOCKED');
+  });
+
+  it('AI failure keeps an UNKNOWN item hidden and marks it transient', async () => {
+    const out = await withAi(new FakeAi(new Error('quota'))).classify(VAGUE);
+    expect(out.result).toMatchObject({ decision: 'UNKNOWN', transient: true });
+    expect(out.result.reason).toContain('AI review unavailable');
+  });
+
+  it('in verify-all mode AI failure turns ALLOWED into ERROR', async () => {
+    const out = await withAi(new FakeAi(new Error('offline')), (s) => (s.ai.mode = 'verify-all')).classify(SCIENCE);
+    expect(out.result.decision).toBe('ERROR');
+  });
+
+  it('in verify-all mode AI risk blocks an allowed item', async () => {
+    const ai = new FakeAi(verdict({ category: 'science', risk: { ...NO_RISK, suggestive: 0.95 } }));
+    const out = await withAi(ai, (s) => (s.ai.mode = 'verify-all')).classify(SCIENCE);
+    expect(out.result).toMatchObject({ decision: 'BLOCKED', reasonCode: 'ai-risk' });
+  });
+
+  it('reuses a cached verdict instead of asking again', async () => {
+    const ai = new FakeAi();
+    const out = await withAi(ai).classify(VAGUE, { aiVerdict: verdict({ category: 'news', confidence: 0.99 }) });
+    expect(ai.calls).toBe(0);
+    expect(out.result.category).toBe('news');
+  });
+
+  it('sends only title, channel name, description and the Short flag', async () => {
+    const ai = new FakeAi();
+    await withAi(ai).classify({ ...VAGUE, description: 'desc', channel: { name: 'Some Channel', handle: '@some', id: 'UC1234567890123456789012' } });
+    expect(Object.keys(ai.inputs[0] ?? {}).sort()).toEqual(['channelName', 'description', 'isShort', 'title']);
+  });
+});
+
+describe('result shape', () => {
+  it('includes primary and secondary categories, risk, confidence and a reason', async () => {
+    const out = await engine().classify(makeMeta({ title: 'NASA rocket launch documentary' }));
+    const r = out.result;
+    expect(r.category).not.toBeNull();
+    expect(r.secondaryCategories.length).toBeGreaterThan(0);
+    expect(Object.keys(r.risk).sort()).toEqual(['adult', 'dance', 'music', 'sexual', 'suggestive']);
+    expect(r.confidence).toBeGreaterThan(0);
+    expect(r.reason.length).toBeGreaterThan(0);
+    expect(r.rulesVersion).toBe(engine().rulesVersion);
+  });
+
+  it('changes rulesVersion when a decision-relevant setting changes', () => {
+    expect(engine(makeSettings((s) => (s.strictness = 'maximum'))).rulesVersion).not.toBe(engine().rulesVersion);
+    expect(engine(makeSettings((s) => (s.privacy.historyRetentionDays = 30))).rulesVersion).toBe(engine().rulesVersion);
+  });
+});
