@@ -1,0 +1,216 @@
+/**
+ * Core domain types shared by the content script, service worker and UI.
+ * Category ids live in rules/categories.ts so that adding a category is a one-file change.
+ */
+import type { ApprovableCategoryId, CategoryId } from '../rules/categories';
+
+export type { ApprovableCategoryId, CategoryId };
+
+/** Every item moves through these states. Only ALLOWED is ever displayed. */
+export type FilterState = 'PENDING' | 'ALLOWED' | 'BLOCKED' | 'UNKNOWN' | 'ERROR';
+export type FinalDecision = Exclude<FilterState, 'PENDING'>;
+
+export const RISK_DIMENSIONS = ['adult', 'sexual', 'suggestive', 'dance', 'music'] as const;
+export type RiskDimension = (typeof RISK_DIMENSIONS)[number];
+export type RiskScores = Record<RiskDimension, number>;
+
+export interface ChannelRef {
+  name: string;
+  /** Lower-case handle including the leading "@", when known. */
+  handle: string | null;
+  /** Stable "UC…" channel id, when known. */
+  id: string | null;
+}
+
+export type MetadataSource = 'feed' | 'watch' | 'shorts-player';
+
+/** What the content script extracts for one video. All strings are untrusted page data. */
+export interface VideoMetadata {
+  videoId: string;
+  title: string;
+  channel: ChannelRef;
+  description: string;
+  /** Accessibility labels etc. Used only when the title is missing. */
+  extraText: string;
+  isShort: boolean;
+  source: MetadataSource;
+}
+
+export type ReasonCode =
+  | 'advertisement'
+  | 'unsupported-item'
+  | 'shorts-disabled'
+  | 'channel-blocked'
+  | 'blocked-term'
+  | 'risk'
+  | 'restricted-category'
+  | 'category-disabled'
+  | 'category-match'
+  | 'allowed-keyword'
+  | 'low-confidence'
+  | 'no-category'
+  | 'metadata-missing'
+  | 'classifier-error'
+  | 'ai-approved'
+  | 'ai-risk'
+  | 'ai-disagrees';
+
+export type SignalSource = 'keyword' | 'risk' | 'category' | 'channel' | 'thumbnail' | 'ai';
+
+export interface ClassificationResult {
+  videoId: string;
+  /** Primary category (may be a restricted category such as "gaming" when blocked). */
+  category: CategoryId | null;
+  secondaryCategories: CategoryId[];
+  /** 0..1 confidence in the primary category after competition penalties. */
+  confidence: number;
+  risk: RiskScores;
+  decision: FinalDecision;
+  reasonCode: ReasonCode;
+  /** Human-readable explanation shown in the dashboard. */
+  reason: string;
+  signals: SignalSource[];
+  /** A few matched terms, for transparency. Never contains page HTML. */
+  matchedTerms: string[];
+  rulesVersion: string;
+  classifiedAt: number;
+  /**
+   * True when an optional stage (thumbnail or AI) failed and the decision may change on a
+   * retry. Transient results are never reused from cache.
+   */
+  transient: boolean;
+}
+
+/** Compact result sent back to content scripts. */
+export interface DecisionSummary {
+  videoId: string;
+  decision: FinalDecision;
+  category: CategoryId | null;
+  confidence: number;
+  reasonCode: ReasonCode;
+  reason: string;
+}
+
+// ---------------------------------------------------------------- settings
+
+export type ShortsMode = 'block-all' | 'approved-only';
+export type Strictness = 'standard' | 'strict' | 'maximum';
+export type AiProviderId = 'none' | 'chrome-builtin' | 'anthropic';
+/** unknown-only: AI may resolve items the local engine could not. verify-all: AI also re-checks allowed items. */
+export type AiMode = 'unknown-only' | 'verify-all';
+export type RetentionDays = 0 | 1 | 7 | 30;
+
+export interface ApprovedChannel {
+  key: string;
+  name: string;
+  handle: string | null;
+  id: string | null;
+  /** Approval contributes a category signal; it never bypasses safety checks. */
+  category: ApprovableCategoryId;
+  addedAt: number;
+}
+
+export interface BlockedChannel {
+  key: string;
+  name: string;
+  handle: string | null;
+  id: string | null;
+  addedAt: number;
+}
+
+export interface KeywordRules {
+  blocked: string[];
+  blockedPhrases: string[];
+  allowed: string[];
+  category: Record<ApprovableCategoryId, string[]>;
+}
+
+export interface AiSettings {
+  provider: AiProviderId;
+  mode: AiMode;
+  /** Explicit consent for sending video metadata to a cloud provider. */
+  cloudConsent: boolean;
+  consentedAt: number | null;
+  model: string;
+  /** Maximum cloud AI requests per day; protects the user's API budget. */
+  dailyLimit: number;
+}
+
+export interface Settings {
+  schemaVersion: 1;
+  enabled: boolean;
+  categories: Record<ApprovableCategoryId, boolean>;
+  shortsMode: ShortsMode;
+  strictness: Strictness;
+  blockMusic: boolean;
+  blockDance: boolean;
+  thumbnailAnalysis: boolean;
+  channels: { approved: ApprovedChannel[]; blocked: BlockedChannel[] };
+  keywords: KeywordRules;
+  ai: AiSettings;
+  privacy: { historyRetentionDays: RetentionDays };
+  /** Bumped to force every cached decision to be recomputed. */
+  cacheEpoch: number;
+}
+
+// ---------------------------------------------------------------- stats & history
+
+export interface DecisionCounts {
+  allowed: number;
+  blocked: number;
+  unknown: number;
+  error: number;
+}
+
+export interface Stats {
+  total: number;
+  counts: DecisionCounts;
+  /** Primary category of every counted video ("none" when no category matched). */
+  byCategory: Record<string, number>;
+  /** Keyed by local date YYYY-MM-DD; only the last 30 days are kept. */
+  daily: Record<string, DecisionCounts>;
+  since: number;
+}
+
+export interface ThumbnailFeatures {
+  /** Share of non-dark pixels that look like skin (0..1). */
+  skinRatio: number;
+  /** Largest connected skin region as a share of non-dark pixels (0..1). */
+  largestRegionRatio: number;
+  /** Share of pixels that carry picture content (excludes letterbox bars). */
+  contentRatio: number;
+}
+
+/** Stored shape of an AI verdict (mirrors classifier AiVerdict without importing it). */
+export interface AiVerdictRecord {
+  category: CategoryId | 'other';
+  confidence: number;
+  risk: RiskScores;
+  rationale: string;
+}
+
+export interface VideoRecord {
+  videoId: string;
+  /** Fingerprint of the metadata this result was computed from. */
+  inputHash: string;
+  title: string;
+  channel: ChannelRef;
+  isShort: boolean;
+  result: ClassificationResult;
+  thumbnail: ThumbnailFeatures | null;
+  /** Last AI verdict for this metadata, tagged with the provider/model that produced it. */
+  ai: { key: string; verdict: AiVerdictRecord } | null;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  /** Day/decision this video was last counted under in Stats (each video counts once per day). */
+  countedDay: string;
+  countedDecision: FinalDecision;
+  countedCategory: string;
+}
+
+export interface PageStats {
+  allowed: number;
+  hidden: number;
+  pending: number;
+  url: string;
+}
