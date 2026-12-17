@@ -181,6 +181,21 @@ body {
   background: var(--surface-2);
 }
 
+/* ---------------------------------------------------------------- categories */
+
+.category-row + .category-row {
+  border-top: 1px solid var(--hairline);
+}
+
+.category-row .toggle-row {
+  padding-bottom: 2px;
+}
+
+.category-row .details {
+  padding-bottom: 10px;
+  font-size: 13px;
+}
+
 /* ---------------------------------------------------------------- details */
 
 .details summary {

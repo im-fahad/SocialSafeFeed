@@ -3,11 +3,11 @@
  * an approved channel still goes through the full safety checks.
  */
 import { useState, type SubmitEvent, type JSX } from 'react';
-import { APPROVABLE_CATEGORIES, categoryLabel, isApprovableCategory, type ApprovableCategoryId } from '../../rules/categories';
+import { categoryLabel, isApprovableCategory, type ApprovableCategoryId } from '../../rules/categories';
 import { channelKey, channelMatches, parseChannelInput } from '../../rules/channel-identity';
 import { LIMITS } from '../../shared/constants';
 import type { ApprovedChannel, BlockedChannel, ChannelRef, Settings } from '../../shared/types';
-import { Notice } from '../../ui/components';
+import { CategoryOptions, Notice } from '../../ui/components';
 import { Icon } from '../../ui/icons';
 import { PageHeader, Section, type PageProps } from './shared';
 
@@ -137,11 +137,7 @@ function AddChannelForm({ kind, settings, update }: { kind: ListKind } & Pick<Pa
               if (isApprovableCategory(e.target.value)) setCategory(e.target.value);
             }}
           >
-            {APPROVABLE_CATEGORIES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
+            <CategoryOptions />
           </select>
         </div>
       ) : null}
@@ -227,11 +223,7 @@ export function Channels({ kind, settings, update, navigate }: PageProps & { kin
                             if (isApprovableCategory(e.target.value)) setCategory(c.key, e.target.value);
                           }}
                         >
-                          {APPROVABLE_CATEGORIES.map((cat) => (
-                            <option key={cat.id} value={cat.id}>
-                              {cat.label}
-                            </option>
-                          ))}
+                          <CategoryOptions />
                         </select>
                       </td>
                     ) : null}

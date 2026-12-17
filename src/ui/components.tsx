@@ -1,5 +1,6 @@
 /** Shared, accessible UI primitives. Plain React; all text is rendered as text nodes. */
 import { useId, useState, type SubmitEvent, type JSX, type ReactNode } from 'react';
+import { CATEGORY_GROUPS, categoriesInGroup } from '../rules/categories';
 import type { FinalDecision } from '../shared/types';
 import { DECISION_COLOR, DECISION_LABEL, formatCount } from './format';
 import { Icon } from './icons';
@@ -198,5 +199,22 @@ export function TagInput({
         <div className="small muted">None yet.</div>
       )}
     </div>
+  );
+}
+
+/** Approvable categories as <option>s, grouped by section. */
+export function CategoryOptions(): JSX.Element {
+  return (
+    <>
+      {CATEGORY_GROUPS.map((group) => (
+        <optgroup key={group.id} label={group.label}>
+          {categoriesInGroup(group.id).map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </>
   );
 }

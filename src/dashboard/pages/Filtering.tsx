@@ -65,8 +65,13 @@ export function Filtering({ settings, update }: PageProps): JSX.Element {
         <Section title="Content checks">
           <ToggleRow
             label="Hide music videos"
-            description="Music videos and songs are hidden. Nursery rhymes, nasheeds and educational songs are judged more leniently."
-            checked={settings.blockMusic}
+            description={
+              settings.categories.music
+                ? 'Off because the Music category is approved. Turn Music off on the Categories page to hide music again; dance and suggestive videos stay hidden either way.'
+                : 'Music videos and songs are hidden. Nursery rhymes, nasheeds and educational songs are judged more leniently.'
+            }
+            checked={settings.blockMusic && !settings.categories.music}
+            disabled={settings.categories.music}
             onChange={(next) => void update((s) => ({ ...s, blockMusic: next }))}
           />
           <ToggleRow

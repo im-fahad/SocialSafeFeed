@@ -1,5 +1,5 @@
 import { useEffect, useState, type JSX } from 'react';
-import { APPROVABLE_CATEGORIES } from '../rules/categories';
+import { APPROVABLE_CATEGORIES, CATEGORY_GROUPS, categoriesInGroup } from '../rules/categories';
 import type { TabRequest } from '../shared/messages';
 import type { PageStats, ShortsMode, Strictness } from '../shared/types';
 import { localDay } from '../shared/utils/async';
@@ -120,28 +120,36 @@ export function App(): JSX.Element {
 
       <section className="card popup-section" aria-labelledby="cat-heading">
         <h2 id="cat-heading" className="section-title">
-          Allowed categories
+          Allowed categories{' '}
+          <span className="muted">
+            {APPROVABLE_CATEGORIES.filter((c) => settings.categories[c.id]).length} of {APPROVABLE_CATEGORIES.length}
+          </span>
         </h2>
-        <div className="chips">
-          {APPROVABLE_CATEGORIES.map((cat) => {
-            const on = settings.categories[cat.id];
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                className="chip"
-                aria-pressed={on}
-                disabled={!enabled}
-                onClick={() =>
-                  void update((s) => ({ ...s, categories: { ...s.categories, [cat.id]: !s.categories[cat.id] } }))
-                }
-              >
-                {on ? <Icon name="check" size={12} /> : null}
-                {cat.label}
-              </button>
-            );
-          })}
-        </div>
+        {CATEGORY_GROUPS.map((group) => (
+          <div key={group.id} className="chip-group" role="group" aria-label={group.label}>
+            <div className="chip-group-label">{group.label}</div>
+            <div className="chips">
+              {categoriesInGroup(group.id).map((cat) => {
+                const on = settings.categories[cat.id];
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={on}
+                    disabled={!enabled}
+                    onClick={() =>
+                      void update((s) => ({ ...s, categories: { ...s.categories, [cat.id]: !s.categories[cat.id] } }))
+                    }
+                  >
+                    {on ? <Icon name="check" size={12} /> : null}
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </section>
 
       <section className="card popup-section shorts-row" aria-labelledby="shorts-heading">

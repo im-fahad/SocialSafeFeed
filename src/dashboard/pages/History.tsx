@@ -3,12 +3,12 @@
  * video's channel. Only the fields shown here are stored (no descriptions, no thumbnails).
  */
 import { useCallback, useEffect, useState, type JSX } from 'react';
-import { APPROVABLE_CATEGORIES, isApprovableCategory, type ApprovableCategoryId } from '../../rules/categories';
+import { isApprovableCategory, type ApprovableCategoryId } from '../../rules/categories';
 import { channelMatches } from '../../rules/channel-identity';
 import { sendRequest } from '../../shared/messages';
 import { RISK_DIMENSIONS, type FinalDecision, type VideoRecord } from '../../shared/types';
 import { errorMessage } from '../../shared/utils/async';
-import { DecisionBadge, Notice } from '../../ui/components';
+import { CategoryOptions, DecisionBadge, Notice } from '../../ui/components';
 import { DECISION_LABEL, formatRelative } from '../../ui/format';
 import { categoryName } from '../charts/CategoryBars';
 import { approveChannel, blockChannel } from './Channels';
@@ -66,11 +66,7 @@ function RecordDetails({ record, settings, update }: { record: VideoRecord } & P
                   if (isApprovableCategory(e.target.value)) setCategory(e.target.value);
                 }}
               >
-                {APPROVABLE_CATEGORIES.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
+                <CategoryOptions />
               </select>
               <button type="button" className="btn small" onClick={() => void update((s) => approveChannel(s, channel, category))}>
                 Approve channel
