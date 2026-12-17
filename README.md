@@ -1,0 +1,264 @@
+# YouTube Safe Feed
+
+A Chrome extension (Manifest V3) that turns YouTube into a strict allowlist. It shows a video only after the extension has checked it and placed it in a category you approved. Anything it cannot classify confidently is hidden.
+
+| Result of the check                                                    | What you see |
+| ---------------------------------------------------------------------- | ------------ |
+| Approved category, no safety risk                                      | Shown        |
+| Not approved, unknown, ambiguous, risky, check failed, check timed out | Hidden       |
+
+The extension filters:
+
+- Home
+- Search
+- Subscriptions
+- Watch-page recommendations
+- Channel pages
+- Playlists
+- Notifications
+- Shorts (in the feed and in the Shorts player)
+- End screens and pause overlays
+
+Ads are hidden while filtering is on.
+
+## Install
+
+You need Node.js 22.12 or newer and Chrome 120 or newer.
+
+```sh
+npm install
+npm run build
+```
+
+1. Open `chrome://extensions`.
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and choose the `dist/` folder.
+4. The settings page opens. Pick your categories, then reload any open YouTube tabs.
+
+`npm run package` runs every check and writes `release/youtube-safe-feed-<version>.zip`. You can upload that file to the Chrome Web Store, or keep it as a backup.
+
+After you change the code, run `npm run build` (or keep `npm run dev` running). Then click the reload icon on the extension's card in `chrome://extensions`. Open YouTube tabs show a "reload this page" notice until you reload them.
+
+## Using it
+
+**Popup** (toolbar icon):
+
+- Turn filtering on or off.
+- See the strictness level.
+- Switch categories and the Shorts mode.
+- See shown, hidden and checking counts for this tab, plus today's totals.
+- Open the settings page.
+
+**Settings page:**
+
+| Page              | What it does                                                                                                                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview          | Totals, items hidden today, the last 7 days (chart and table), category distribution, recent activity                                                                   |
+| Categories        | The nine categories: Kids, Islamic, News, Travel, Technology, Education, Science, Documentaries, Sports. All are on by default                                          |
+| Approved channels | Channels that count towards a chosen category. **Approval never skips the safety checks**                                                                               |
+| Blocked channels  | Channels that are always hidden                                                                                                                                         |
+| Keyword rules     | Blocked words and phrases, allowed words, and extra words per category                                                                                                  |
+| History           | Each checked video with its decision and reason. You can approve or block the channel from here                                                                         |
+| Filtering         | Strictness (standard, strict, maximum); music and dance blocking; thumbnail check; Shorts mode; re-check all videos; reset                                              |
+| Privacy & AI      | History retention, export and import settings, delete data, optional AI review                                                                                          |
+
+**Shorts:** the choices are "Allow approved Shorts only" (the default) or "Block all Shorts". Shorts go through the same checks as ordinary videos.
+
+## How a video is decided
+
+The rules are applied in this order. The first rule that matches decides the result:
+
+1. Shorts are turned off → **hidden**
+2. The channel is blocked → **hidden**
+3. A blocked term or phrase matches → **hidden**. This covers both the built-in safety terms and your own. Allowed keywords and approved channels cannot override it.
+4. A risk score (adult, sexual, suggestive, dance, music) is at or above the limit for the strictness level → **hidden**. This also applies to approved channels.
+5. The video looks like a category that can never be approved (entertainment, gaming, music, romance, fashion), or like a category you turned off, more than an approved one → **hidden**.
+6. An enabled category matches with enough confidence → **shown**, unless the thumbnail check (if on) finds a risky thumbnail or fails. If the thumbnail check fails, the result is ERROR and the video stays hidden.
+7. Everything else → **UNKNOWN (hidden)**.
+
+**Signals used:**
+
+- The title, the channel (name and handle) and the description snippet, each weighted differently.
+- Any accessible label on the item.
+- Optionally, the thumbnail.
+
+**Matching:**
+
+- Text is normalised before matching: accents removed, Unicode lookalikes folded.
+- Obfuscated spellings are caught, such as `s3xy`, `s e x y` and `seeexy`.
+- Words are matched as whole words or phrases, never as substrings.
+- Some phrases cancel a category. For example, "Islamic State" is not religious content, "science fiction" is not science, and "Rocket League" is not sports.
+
+**A channel never makes a video safe on its own.** An approved or well-known channel adds weight towards its category, but rules 1–5 still apply to every one of its videos.
+
+**Item states:** every video tile on the page is in one of these states:
+
+- `pending`
+- `allowed`
+- `blocked`
+- `unknown`
+- `error`
+
+A stylesheet injected before YouTube draws anything keeps each tile invisible unless it is marked `allowed`. A tile therefore cannot appear while it is waiting, and a crashed check leaves it hidden. The watch page works the same way: the player, title, description and comments stay hidden, and playback is paused, until the exact video in the URL is allowed.
+
+## Optional AI review
+
+AI review is off by default. You can turn it on under **Privacy & AI**. The AI can do two things:
+
+- Approve a video the rules marked as unknown, but only into an enabled category and only with high confidence.
+- In "verify" mode, also hide videos the rules allowed.
+
+It can never show a video that the rules or safety checks hid.
+
+- **Chrome built-in AI** runs on your device. Nothing leaves your computer. It depends on Chrome's Prompt API, which is not available on every Chrome version or device. The page tells you when it is unavailable.
+- **Claude (Anthropic API)** runs in the cloud and requires your explicit consent:
+  1. Choose Claude. Read what is sent, then agree. Chrome then asks for permission to contact `api.anthropic.com`.
+  2. Create an API key at https://console.anthropic.com/settings/keys. Paste it into the API key field. The key is stored in this extension's local database and is never shown again. It is never part of the source code or of settings exports.
+  3. Choose a model and a daily limit (default 300 videos per day).
+
+  **What is sent for each reviewed video:**
+  - title
+  - channel name
+  - whether it is a Short
+  - up to 600 characters of the description
+
+  **What is never sent:**
+  - the video ID or URL
+  - thumbnails
+  - your watch or browsing history
+  - anything about your Google or YouTube account
+
+  **Cost:** you pay Anthropic directly. These are rough estimates per 1,000 reviewed videos:
+
+  | Model             | Approx. cost per 1,000 videos |
+  | ----------------- | ----------------------------- |
+  | Claude Opus 5.5   | $9                            |
+  | Claude Sonnet 5.5 | $4.50                         |
+  | Claude Haiku 5.5  | $0.25                         |
+
+  **Server-side fallback is on.** If the model you chose declines a request, Anthropic's API may answer it with a different Claude model.
+
+  **Withdraw consent** to switch it off. Withdrawing deletes the key and removes the `api.anthropic.com` permission.
+
+## Privacy and permissions
+
+**Permissions:**
+
+| Permission                            | Why                                                                                                                                                                  |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                             | Settings and statistics, stored locally                                                                                                                              |
+| `https://www.youtube.com/*`           | To filter the page, and to look up the title of a video opened directly (YouTube's public oEmbed endpoint)                                                           |
+| `https://i.ytimg.com/*`               | To check thumbnails. These are the same images YouTube already shows                                                                                                 |
+| `https://api.anthropic.com/*`         | Optional. Requested only after you consent to Claude, and removed when you withdraw                                                                                  |
+
+**Data and privacy:**
+
+- No Google sign-in. The extension never reads cookies or your account.
+- No analytics and no tracking.
+- History is kept for 7 days by default. You can set it to none, 1, 7 or 30 days.
+  - History stores the video ID, title, channel and the decision with its reason. It never stores descriptions.
+  - With "none", decisions are kept only in memory.
+- Exported settings never include your API key or your cloud consent.
+- The extension never runs remote code, never inserts page HTML, and uses a strict content security policy. The build fails if a bundle contains `eval`, `new Function`, or remote scripts.
+
+## Development
+
+| Command                                              | What it does                                                                  |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `npm run build`                                      | Bundle into `dist/` (esbuild); generates the icons and the content stylesheet |
+| `npm run dev`                                        | Rebuild on change                                                             |
+| `npm run typecheck`, `npm run lint`, `npm test`      | Strict TypeScript; ESLint with type-aware rules; Vitest                       |
+| `npm run check`                                      | All of the above, then the build                                              |
+| `npm run package`                                    | `check`, then the release ZIP                                                 |
+
+### Tests
+
+`tests/unit`:
+
+- Text normalisation and obfuscated spellings.
+- The keyword, risk and category classifiers.
+- The decision rules.
+- Settings import and sanitising.
+- Message validation.
+- Storage, including failures.
+- Manifest permissions.
+- Content-stylesheet coverage.
+- AI output parsing and the daily cap.
+
+`tests/integration`:
+
+- The full engine: allowlist, precedence of the rules, Shorts, thumbnail failures and timeouts, the AI stage.
+- The service worker's caching, statistics and retention.
+
+`tests/dom` (jsdom):
+
+- Reading YouTube item markup.
+- The feed filter failing closed: errors, timeouts, missing answers, rule changes, recycled elements.
+- The watch-page guard.
+
+To confirm that the tests protect the safety rules, six deliberate breaks were introduced one at a time and the suite was run after each. Every break made tests fail:
+
+- Risk no longer blocks.
+- Low confidence is shown.
+- Unknown items are shown.
+- An item missing from an answer is shown.
+- Pending items are visible.
+- A failed watch-page check shows the player.
+
+### Project layout
+
+```
+src/
+  rules/        categories (terms, known channels, exclusions), built-in blocked terms
+  classifier/   keyword, risk, category, thumbnail and AI classifiers; policy.ts (the decision rules); the engine
+  background/   service worker: message handling, caching, statistics, oEmbed, thumbnails, AI setup
+  content/      content script: stylesheet, selectors, metadata extraction, feed filter, watch guard, observer
+  storage/      settings (chrome.storage), history and API key (IndexedDB), statistics
+  popup/, dashboard/, ui/   React pages and shared components
+scripts/        build, icon generation, packaging
+```
+
+### Adding a category
+
+1. In `src/rules/categories.ts`, write a `CategoryDefinition<'your-id'>` with:
+   - a label and a description
+   - weighted terms
+   - known channels
+   - exclusion phrases
+2. Append it to `APPROVABLE_CATEGORIES`. The IDs, settings, popup and settings page all pick it up from there. A new category starts off for people who already have saved settings.
+3. Add tests in `tests/unit/classifiers.test.ts`: a typical title that matches, and a look-alike that must not.
+
+### When YouTube changes its markup
+
+All the YouTube element names are in `src/content/selectors.ts`, and the field lookups are in `src/content/video-extractor.ts`. Unknown markup fails closed:
+
+- An unrecognised item stays hidden.
+- An unrecognised child of the main feed containers is hidden.
+
+So a YouTube redesign shows up as missing videos, never as unfiltered ones. The fix is to add the new element names there.
+
+## Known limitations
+
+- **Not tested against live YouTube in this build.** The selectors follow the YouTube markup current at the time of writing and are covered by fixture tests, but they need checking in a real browser. Load the extension and check:
+  - Home, Search and a watch page
+  - Shorts and a channel page
+  - the miniplayer
+- **Text signals can be wrong.**
+  - Titles and descriptions can be misleading. Strict mode and the built-in safety terms favour hiding (for example, any title containing "sex" is hidden, even educational ones).
+  - The thumbnail check is a simple skin-tone heuristic: a weak signal, not image recognition.
+  - Expect some good videos to be hidden. Approve their channel or add allowed words.
+- **Approving a channel by name only can be spoofed** by a channel with the same display name. Approve by @handle where possible. Even then, approval never skips the safety checks.
+- **Shorts player:** while the next Short is being checked, it is hidden behind a "Checking…" card. A very fast swipe may show the first frame of the next Short for an instant.
+- **Not filtered:**
+  - comments under allowed videos
+  - search suggestions as you type
+  - the audio of ads that play inside the player
+  - YouTube on other sites (embeds) and the YouTube apps
+- **Not a parental lock.** Anyone at the computer can bypass it by:
+  - turning the extension off
+  - using an Incognito window
+  - using another browser or profile
+
+  For a child's computer, combine it with a supervised Chrome profile or OS-level controls.
+- **Statistics with history set to "none":** a video may be counted again on the same day after Chrome restarts the background worker.
+- **Chrome built-in AI** may not be available from an extension's background worker on every Chrome version. The page then shows it as unavailable, and the rules work alone.
