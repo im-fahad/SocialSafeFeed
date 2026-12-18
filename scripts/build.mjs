@@ -6,10 +6,11 @@
  *
  * Output: manifest.json, background.js, content.{js,css} (YouTube), content-facebook.{js,css},
  * content-web.{js,css} and content-embed.{js,css} (registered at run time for Facebook and the
- * user's websites), popup.{html,js,css}, dashboard.{html,js,css} and icons/. Every script is
- * bundled; nothing is loaded remotely.
+ * user's websites), popup.{html,js,css}, dashboard.{html,js,css}, icons/ and models/ (the
+ * on-device image model). Every script is bundled; nothing is loaded remotely.
  */
 import * as esbuild from 'esbuild';
+import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +44,27 @@ async function buildCss(source, builder) {
   return mod[builder]();
 }
 
+/**
+ * The on-device image model (see scripts/extract-image-model.mjs), copied into dist/ only if
+ * every file still has the hash recorded when it was extracted.
+ */
+const IMAGE_MODEL_DIR = 'models/nsfw-mobilenet-v2';
+const IMAGE_MODEL_FILES = {
+  'model.json': '29257b4c8074eb7423f138a06ba60719db0730bd56045cbd49ec7dc3ec07af35',
+  'weights.bin': '8e7dddbb16acacc1bf1601b1b8a761e730ff934b7f2d7771312b2f000e5f5f13',
+  LICENSE: '2f7fe40b4f0d97020f0a0dc2214d637471f6204e565eb83e9fd414f0e5287d94',
+};
+
+async function copyImageModel() {
+  await mkdir(path.join(dist, IMAGE_MODEL_DIR), { recursive: true });
+  for (const [file, expected] of Object.entries(IMAGE_MODEL_FILES)) {
+    const data = await readFile(path.join(root, IMAGE_MODEL_DIR, file));
+    const actual = createHash('sha256').update(data).digest('hex');
+    if (actual !== expected) throw new Error(`${IMAGE_MODEL_DIR}/${file} does not match its recorded hash`);
+    await writeFile(path.join(dist, IMAGE_MODEL_DIR, file), data);
+  }
+}
+
 async function writeStatic() {
   const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
   const manifest = JSON.parse(await readFile(path.join(root, 'src/manifest.json'), 'utf8'));
@@ -55,6 +77,7 @@ async function writeStatic() {
     copyFile(path.join(root, 'src/popup/popup.html'), path.join(dist, 'popup.html')),
     copyFile(path.join(root, 'src/dashboard/dashboard.html'), path.join(dist, 'dashboard.html')),
     writeIcons(path.join(dist, 'icons')),
+    copyImageModel(),
   ]);
 }
 

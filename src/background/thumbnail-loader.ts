@@ -1,16 +1,14 @@
 /**
- * Loads a video thumbnail as a tiny pixel grid for analysis. Runs in the service worker:
+ * Loads a video thumbnail as small pixel grids for analysis. Runs in the service worker:
  * the image is fetched without cookies, size- and type-checked, decoded off the main thread
  * with createImageBitmap, and never stored (only the derived features are kept).
  */
-import type { ThumbnailSource, ThumbnailTarget } from '../classifier/classifier.interface';
+import type { PixelGrid, PixelSize, ThumbnailSource, ThumbnailTarget } from '../classifier/classifier.interface';
 import { LIMITS } from '../shared/constants';
 import { Semaphore } from '../shared/utils/async';
 import { facebookThumbnailUrl, isFacebookItemId } from '../shared/utils/facebook';
 import { isVideoId } from '../shared/utils/youtube';
 
-export const THUMB_WIDTH = 64;
-export const THUMB_HEIGHT = 36;
 const MAX_BYTES = 2 * 1024 * 1024;
 const IMAGE_TYPES = /^image\/(jpeg|webp|png)\b/i;
 
@@ -31,11 +29,11 @@ export function thumbnailUrl(target: ThumbnailTarget): string {
 export class FetchThumbnailSource implements ThumbnailSource {
   private readonly gate = new Semaphore(LIMITS.thumbnailConcurrency);
 
-  load(target: ThumbnailTarget, signal: AbortSignal): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
-    return this.gate.run(() => this.loadNow(target, signal));
+  load(target: ThumbnailTarget, signal: AbortSignal, sizes: readonly PixelSize[]): Promise<PixelGrid[]> {
+    return this.gate.run(() => this.loadNow(target, signal, sizes));
   }
 
-  private async loadNow(target: ThumbnailTarget, signal: AbortSignal): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
+  private async loadNow(target: ThumbnailTarget, signal: AbortSignal, sizes: readonly PixelSize[]): Promise<PixelGrid[]> {
     signal.throwIfAborted();
     const response = await fetch(thumbnailUrl(target), {
       credentials: 'omit',
@@ -51,20 +49,22 @@ export class FetchThumbnailSource implements ThumbnailSource {
     const blob = await response.blob();
     if (blob.size === 0 || blob.size > MAX_BYTES) throw new Error('Thumbnail size out of range');
 
-    const bitmap = await createImageBitmap(blob, {
-      resizeWidth: THUMB_WIDTH,
-      resizeHeight: THUMB_HEIGHT,
-      resizeQuality: 'medium',
-    });
-    try {
-      const canvas = new OffscreenCanvas(THUMB_WIDTH, THUMB_HEIGHT);
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      if (!ctx) throw new Error('2D canvas unavailable');
-      ctx.drawImage(bitmap, 0, 0);
-      const image = ctx.getImageData(0, 0, THUMB_WIDTH, THUMB_HEIGHT);
-      return { data: image.data, width: THUMB_WIDTH, height: THUMB_HEIGHT };
-    } finally {
-      bitmap.close();
-    }
+    const grids: PixelGrid[] = [];
+    for (const size of sizes) grids.push(await scaled(blob, size));
+    return grids;
+  }
+}
+
+/** The image stretched to exactly `size` (the checks expect fixed dimensions). */
+async function scaled(blob: Blob, { width, height }: PixelSize): Promise<PixelGrid> {
+  const bitmap = await createImageBitmap(blob, { resizeWidth: width, resizeHeight: height, resizeQuality: 'medium' });
+  try {
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('2D canvas unavailable');
+    ctx.drawImage(bitmap, 0, 0);
+    return { data: ctx.getImageData(0, 0, width, height).data, width, height };
+  } finally {
+    bitmap.close();
   }
 }

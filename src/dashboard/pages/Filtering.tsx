@@ -1,6 +1,6 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { msg, t } from '../../i18n';
-import { sendRequest } from '../../shared/messages';
+import { sendRequest, type ImageModelStatus } from '../../shared/messages';
 import { defaultSettings } from '../../shared/settings';
 import type { RestrictedMode, ShortsMode, Strictness } from '../../shared/types';
 import { errorMessage } from '../../shared/utils/async';
@@ -41,6 +41,94 @@ const RESTRICTED_HELP: Readonly<Record<RestrictedMode, string>> = {
 /** Options with their labels in the interface language. */
 function translated<T extends string>(options: readonly { value: T; label: string }[]): { value: T; label: string }[] {
   return options.map((o) => ({ value: o.value, label: t(o.label) }));
+}
+
+function describeModel(status: ImageModelStatus | null): string {
+  if (!status) return t('Checking…');
+  switch (status.state) {
+    case 'not-loaded':
+      return t('Starts when the first video needs it.');
+    case 'loading':
+      return t('Starting…');
+    case 'failed':
+      return t('Could not start ({error}). Videos that need this check stay hidden; turn the image model off if this keeps happening.', {
+        error: status.error ?? t('unknown error'),
+      });
+    case 'ready': {
+      const gpu = status.backend === 'webgl';
+      if (status.averageMs === null) return gpu ? t('Ready, on the graphics processor.') : t('Ready, on the main processor (slower).');
+      return gpu
+        ? t('Ready, on the graphics processor: about {ms} ms per thumbnail.', { ms: status.averageMs })
+        : t('Ready, on the main processor (slower): about {ms} ms per thumbnail.', { ms: status.averageMs });
+    }
+  }
+}
+
+/** The image-model switch, with the model's state and a test button while it is on. */
+function ImageModelControls({ settings, update }: Pick<PageProps, 'settings' | 'update'>): JSX.Element {
+  const [status, setStatus] = useState<ImageModelStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const active = settings.thumbnailAnalysis && settings.imageModel;
+
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    sendRequest({ type: 'image-model-status' }).then(
+      (next) => {
+        if (alive) setStatus(next);
+      },
+      (e: unknown) => {
+        if (alive) setError(errorMessage(e));
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [active]);
+
+  const test = async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    setStatus((s) => (s ? { ...s, state: 'loading' } : s));
+    try {
+      setStatus(await sendRequest({ type: 'image-model-test' }));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <ToggleRow
+        label={t('Use the image model')}
+        description={
+          settings.thumbnailAnalysis
+            ? t(
+                'A picture-recognition model that comes with the extension looks at each thumbnail and hides explicit or racy ones. It runs on this device; no picture is uploaded.',
+              )
+            : t('Needs “Check thumbnails” to be on.')
+        }
+        checked={active}
+        disabled={!settings.thumbnailAnalysis}
+        onChange={(next) => void update((s) => ({ ...s, imageModel: next }))}
+      />
+      {active ? (
+        <div className="model-status">
+          <p className="status-line" aria-live="polite">
+            <span className="strong">{t('Status:')} </span>
+            {describeModel(status)}
+          </p>
+          <button type="button" className="btn" disabled={busy} onClick={() => void test()}>
+            {busy ? t('Testing…') : t('Test the image model')}
+          </button>
+        </div>
+      ) : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
+    </>
+  );
 }
 
 export const RESTRICTION_CHECK_URL = 'https://www.youtube.com/check_content_restrictions';
@@ -113,6 +201,7 @@ export function Filtering({ settings, update }: PageProps): JSX.Element {
             checked={settings.thumbnailAnalysis}
             onChange={(next) => void update((s) => ({ ...s, thumbnailAnalysis: next }))}
           />
+          <ImageModelControls settings={settings} update={update} />
         </Section>
 
         <Section

@@ -48,6 +48,9 @@ export type AdminRequest =
   | { type: 'clear-all-data' }
   | { type: 'ai-status' }
   | { type: 'ai-test' }
+  | { type: 'image-model-status' }
+  /** Loads the image model if needed and times one run. */
+  | { type: 'image-model-test' }
   | { type: 'set-api-key'; key: string }
   | { type: 'clear-api-key' }
   | { type: 'get-record'; videoId: string }
@@ -66,6 +69,18 @@ export interface AiStatus {
   dailyLimit: number;
 }
 
+export type ImageModelBackend = 'webgl' | 'cpu';
+
+export interface ImageModelStatus {
+  /** The model loads on first use, so 'not-loaded' is normal until a video needs it. */
+  state: 'not-loaded' | 'loading' | 'ready' | 'failed';
+  backend: ImageModelBackend | null;
+  /** Average time per picture over recent runs, in milliseconds. */
+  averageMs: number | null;
+  runs: number;
+  error: string | null;
+}
+
 export interface AiTestResult {
   ok: boolean;
   message: string;
@@ -82,6 +97,8 @@ export interface ResponseMap {
   'clear-all-data': null;
   'ai-status': AiStatus;
   'ai-test': AiTestResult;
+  'image-model-status': ImageModelStatus;
+  'image-model-test': ImageModelStatus;
   'set-api-key': null;
   'clear-api-key': null;
   'request-show-once': null;
@@ -122,6 +139,8 @@ const ADMIN_TYPE_TABLE: Readonly<Record<AdminRequest['type'], true>> = {
   'clear-all-data': true,
   'ai-status': true,
   'ai-test': true,
+  'image-model-status': true,
+  'image-model-test': true,
   'set-api-key': true,
   'clear-api-key': true,
   'get-record': true,
@@ -245,6 +264,8 @@ function validateAdminRequest(r: Record<string, unknown>): AdminRequest | null {
     case 'clear-all-data':
     case 'ai-status':
     case 'ai-test':
+    case 'image-model-status':
+    case 'image-model-test':
     case 'clear-api-key':
       return { type: r['type'] };
     default:

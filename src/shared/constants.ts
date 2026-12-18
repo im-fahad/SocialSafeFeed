@@ -77,9 +77,24 @@ export const TIMEOUTS = {
   /** Content script waits this long for a batch before treating it as ERROR. */
   batchMs: 15_000,
   thumbnailMs: 5_000,
+  /** Thumbnail check that includes the image model: the first run also loads the model. */
+  imageModelMs: 20_000,
   oembedMs: 6_000,
   aiMs: 15_000,
 } as const;
+
+/**
+ * The on-device image model, packaged in models/ (see scripts/extract-image-model.mjs).
+ * Change the version whenever the model files change, so cached scores are recomputed.
+ */
+export const IMAGE_MODEL = {
+  version: 'nsfwjs-4.4.0-mobilenet-v2',
+  path: 'models/nsfw-mobilenet-v2/model.json',
+  inputSize: 224,
+  /** Output order of the model's five probabilities. */
+  classes: ['drawing', 'hentai', 'neutral', 'porn', 'sexy'],
+} as const;
+export const IMAGE_MODEL_VERSION = IMAGE_MODEL.version;
 
 export const LIMITS = {
   titleMax: 300,

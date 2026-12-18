@@ -5,7 +5,7 @@
 import { applyLanguage, t } from '../i18n';
 import { ClassificationEngine } from '../classifier/classification-engine';
 import { PixelThumbnailAnalyzer } from '../classifier/thumbnail-classifier';
-import { STORAGE_KEYS, TIMEOUTS } from '../shared/constants';
+import { IMAGE_MODEL, STORAGE_KEYS, TIMEOUTS } from '../shared/constants';
 import {
   contentSenderSite,
   isContentRequest,
@@ -34,11 +34,14 @@ import { ClassificationService } from './classification-service';
 import { fetchVideoMetadata } from './oembed';
 import { SiteScripts, chromePermissionCheck } from './site-scripts';
 import { StatsAccumulator } from './stats-accumulator';
+import { TfImageModel } from './image-model-runtime';
 import { FetchThumbnailSource } from './thumbnail-loader';
 
 const area = chromeLocalArea();
 const stats = new StatsAccumulator(area);
-const thumbnails = new PixelThumbnailAnalyzer(new FetchThumbnailSource());
+// Loaded on first use (only while the image model setting is on), from the extension's own files.
+const imageModel = new TfImageModel(chrome.runtime.getURL(IMAGE_MODEL.path));
+const thumbnails = new PixelThumbnailAnalyzer(new FetchThumbnailSource(), imageModel);
 const aiFactory = new AiProviderFactory(area);
 const lock = new LockStore();
 
@@ -239,6 +242,10 @@ async function handleAdmin(request: AdminRequest): Promise<AnyResponse> {
       return aiStatus();
     case 'ai-test':
       return aiTest();
+    case 'image-model-status':
+      return imageModel.status();
+    case 'image-model-test':
+      return imageModel.test();
     case 'set-api-key':
       await setApiKey(request.key);
       aiFactory.invalidate();

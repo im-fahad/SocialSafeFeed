@@ -1,16 +1,28 @@
 /**
- * On-device thumbnail analysis. Nothing is uploaded: pixels are read locally and reduced to
- * three numbers.
+ * On-device thumbnail analysis. Nothing is uploaded: pixels are read locally and reduced to a
+ * few numbers.
  *
- * This is a heuristic exposed-skin detector, not a nudity classifier. It only *adds*
- * suggestive risk (it can block, never allow), and it is tuned so that ordinary face
- * close-ups stay below the thresholds while large contiguous skin areas do not. Known
- * limitations (skin-coloured backgrounds, lighting, skin-tone variance) are documented in
- * the README; a model-based analyzer can replace it via the ThumbnailAnalyzer interface.
+ * Two checks, both of which can only *add* risk (they can block, never allow):
+ * - a heuristic exposed-skin detector over a 64×36 copy, tuned so that ordinary face close-ups
+ *   stay below the thresholds while large contiguous skin areas do not;
+ * - optionally, the on-device image model (image-model.ts) over a 224×224 copy, which tells
+ *   explicit, racy, neutral and drawn pictures apart far better than skin colour can.
+ * Known limitations of both are documented in the README.
  */
 import type { RiskScores, ThumbnailFeatures } from '../shared/types';
 import { clamp01 } from '../shared/utils/matcher';
-import type { ThumbnailAnalyzer, ThumbnailSource, ThumbnailTarget } from './classifier.interface';
+import type {
+  ImageModel,
+  PixelSize,
+  ThumbnailAnalyzer,
+  ThumbnailOptions,
+  ThumbnailSource,
+  ThumbnailTarget,
+} from './classifier.interface';
+import { MODEL_INPUT_SIZE, imageModelRisk, isCurrentModelScores } from './image-model';
+
+/** Size of the copy the skin detector reads. */
+export const PIXEL_CHECK_SIZE: PixelSize = { width: 64, height: 36 };
 
 function isSkin(r: number, g: number, b: number): boolean {
   // YCbCr range (Chai & Ngan) covers light to dark skin tones…
@@ -81,21 +93,43 @@ export function analyzeThumbnailPixels(data: Uint8ClampedArray, width: number, h
 }
 
 /**
- * Maps features to suggestive risk. A typical face close-up covers 10–35 % of a thumbnail
- * and scores near zero; a single skin region covering most of the picture scores high.
+ * Skin-detector features to suggestive risk. A typical face close-up covers 10–35 % of a
+ * thumbnail and scores near zero; a single skin region covering most of the picture scores high.
  */
-export function thumbnailRisk(f: ThumbnailFeatures): Partial<RiskScores> {
-  if (f.contentRatio < 0.2) return { suggestive: 0 };
+export function skinRisk(f: ThumbnailFeatures): number {
+  if (f.contentRatio < 0.2) return 0;
   const region = clamp01((f.largestRegionRatio - 0.3) / 0.4);
   const overall = clamp01((f.skinRatio - 0.4) / 0.4);
-  return { suggestive: clamp01(region * 0.75 + overall * 0.2) };
+  return clamp01(region * 0.75 + overall * 0.2);
+}
+
+/**
+ * Risk from a thumbnail. With `useModel`, the image model's scores count too, and for each
+ * dimension the higher of the two checks wins: turning the model on never shows a thumbnail
+ * the skin detector would hide.
+ */
+export function thumbnailRisk(f: ThumbnailFeatures, useModel: boolean): Partial<RiskScores> {
+  const suggestive = skinRisk(f);
+  if (!useModel || !isCurrentModelScores(f.model)) return { suggestive };
+  const model = imageModelRisk(f.model);
+  return { ...model, suggestive: Math.max(suggestive, model.suggestive) };
 }
 
 export class PixelThumbnailAnalyzer implements ThumbnailAnalyzer {
-  constructor(private readonly source: ThumbnailSource) {}
+  constructor(
+    private readonly source: ThumbnailSource,
+    private readonly model: ImageModel | null = null,
+  ) {}
 
-  async analyze(target: ThumbnailTarget, signal: AbortSignal): Promise<ThumbnailFeatures> {
-    const { data, width, height } = await this.source.load(target, signal);
-    return analyzeThumbnailPixels(data, width, height);
+  async analyze(target: ThumbnailTarget, signal: AbortSignal, options: ThumbnailOptions): Promise<ThumbnailFeatures> {
+    const model = this.model;
+    if (options.model && !model) throw new Error('The image model is not available');
+    const sizes = options.model ? [PIXEL_CHECK_SIZE, MODEL_INPUT_SIZE] : [PIXEL_CHECK_SIZE];
+    const [small, large] = await this.source.load(target, signal, sizes);
+    if (!small) throw new Error('No thumbnail pixels');
+    const features = analyzeThumbnailPixels(small.data, small.width, small.height);
+    if (!options.model || !model) return features;
+    if (!large) throw new Error('No thumbnail pixels for the image model');
+    return { ...features, model: await model.classify(large, signal) };
   }
 }

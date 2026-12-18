@@ -583,4 +583,18 @@ export const BN: Readonly<Record<string, string>> = {
   "Learning, news, sport, health and hobbies. Approved Shorts only.": "শিক্ষা, খবর, খেলাধুলা, স্বাস্থ্য ও শখ। শুধু অনুমোদিত শর্টস।",
   "Adult, halal focus": "প্রাপ্তবয়স্ক, হালাল প্রাধান্য",
   "Islamic learning, knowledge, news and everyday topics. Music and dance stay hidden.": "ইসলামিক শিক্ষা, জ্ঞান, খবর ও দৈনন্দিন বিষয়। গান ও নাচ লুকানোই থাকে।",
+  // Image model (Filtering page)
+  "Starts when the first video needs it.": "প্রথম যে ভিডিওর জন্য দরকার হবে, তখনই চালু হবে।",
+  "Starting…": "চালু হচ্ছে…",
+  "Could not start ({error}). Videos that need this check stay hidden; turn the image model off if this keeps happening.": "চালু করা যায়নি ({error})। যেসব ভিডিওর এই যাচাই দরকার সেগুলো লুকানো থাকবে; বারবার এমন হলে ছবি শনাক্তকরণ মডেল বন্ধ করুন।",
+  "unknown error": "অজানা ত্রুটি",
+  "Ready, on the graphics processor.": "প্রস্তুত, গ্রাফিকস প্রসেসরে চলছে।",
+  "Ready, on the main processor (slower).": "প্রস্তুত, মূল প্রসেসরে চলছে (ধীর)।",
+  "Ready, on the graphics processor: about {ms} ms per thumbnail.": "প্রস্তুত, গ্রাফিকস প্রসেসরে চলছে: প্রতি থাম্বনেইলে প্রায় {ms} মিলিসেকেন্ড।",
+  "Ready, on the main processor (slower): about {ms} ms per thumbnail.": "প্রস্তুত, মূল প্রসেসরে চলছে (ধীর): প্রতি থাম্বনেইলে প্রায় {ms} মিলিসেকেন্ড।",
+  "Use the image model": "ছবি শনাক্তকরণ মডেল ব্যবহার করুন",
+  "A picture-recognition model that comes with the extension looks at each thumbnail and hides explicit or racy ones. It runs on this device; no picture is uploaded.": "এক্সটেনশনের সঙ্গে থাকা একটি ছবি শনাক্তকরণ মডেল প্রতিটি থাম্বনেইল দেখে এবং অশ্লীল বা উত্তেজক থাম্বনেইল লুকিয়ে রাখে। এটি এই ডিভাইসেই চলে; কোনো ছবি আপলোড করা হয় না।",
+  "Needs “Check thumbnails” to be on.": "“থাম্বনেইল যাচাই করুন” চালু থাকতে হবে।",
+  "Testing…": "পরীক্ষা চলছে…",
+  "Test the image model": "ছবি শনাক্তকরণ মডেল পরীক্ষা করুন",
 };

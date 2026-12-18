@@ -29,6 +29,7 @@ import {
   type CategoryOutput,
   type ThumbnailAnalyzer,
 } from './classifier.interface';
+import { isCurrentModelScores } from './image-model';
 import { KeywordClassifier } from './keyword-classifier';
 import { aiDecision, categoryDecision, preScreen, riskScreen, type Decision } from './policy';
 import { RiskClassifier, mergeRisk } from './risk-classifier';
@@ -38,7 +39,7 @@ export interface EngineDeps {
   thumbnail: ThumbnailAnalyzer | null;
   ai: AiProvider | null;
   now?: () => number;
-  timeouts?: { thumbnailMs?: number; aiMs?: number };
+  timeouts?: { thumbnailMs?: number; imageModelMs?: number; aiMs?: number };
 }
 
 export interface EngineOutput {
@@ -88,6 +89,7 @@ export class ClassificationEngine {
   private readonly category: CategoryClassifier;
   private readonly now: () => number;
   private readonly thumbnailMs: number;
+  private readonly imageModelMs: number;
   private readonly aiMs: number;
 
   constructor(
@@ -100,6 +102,7 @@ export class ClassificationEngine {
     this.category = new CategoryClassifier(settings.keywords, settings.channels.approved);
     this.now = deps.now ?? Date.now;
     this.thumbnailMs = deps.timeouts?.thumbnailMs ?? TIMEOUTS.thumbnailMs;
+    this.imageModelMs = deps.timeouts?.imageModelMs ?? TIMEOUTS.imageModelMs;
     this.aiMs = deps.timeouts?.aiMs ?? TIMEOUTS.aiMs;
   }
 
@@ -159,14 +162,28 @@ export class ClassificationEngine {
    * Returns a final decision if the thumbnail settles it, otherwise null to continue.
    * A Facebook item whose page showed no image (often the case in the reel player) has nothing
    * to check: it is decided on its text, like any video when thumbnail checks are turned off.
-   * An image that exists but cannot be checked is a failure, and an ALLOWED item stays hidden.
+   * An image that exists but cannot be checked is a failure, and an ALLOWED item stays hidden;
+   * with the image model on, that includes a model that cannot run.
    */
   private async thumbnailStage(run: Run, decision: Decision, aiEligible: boolean): Promise<Decision | null> {
     const analyzer = this.deps.thumbnail;
-    if (!analyzer || !this.settings.thumbnailAnalysis || (!run.thumbnail && !hasThumbnailSource(run.meta))) return null;
+    if (!analyzer || !this.settings.thumbnailAnalysis) return null;
+    const useModel = this.settings.imageModel;
+    const hasSource = hasThumbnailSource(run.meta);
+    // Cached features from before the model was on (or from another model) are checked again.
+    if (useModel && hasSource && run.thumbnail && !isCurrentModelScores(run.thumbnail.model)) run.thumbnail = null;
+    if (!run.thumbnail && !hasSource) return null;
     if (decision.decision !== 'ALLOWED' && !aiEligible) return null;
     try {
-      run.thumbnail ??= await withTimeout('Thumbnail analysis', this.thumbnailMs, (signal) => analyzer.analyze(run.meta, signal));
+      run.thumbnail ??= await withTimeout(
+        useModel ? 'Image check' : 'Thumbnail analysis',
+        useModel ? this.imageModelMs : this.thumbnailMs,
+        async (signal) => {
+          const features = await analyzer.analyze(run.meta, signal, { model: useModel });
+          if (useModel && !isCurrentModelScores(features.model)) throw new Error('The image model returned no scores');
+          return features;
+        },
+      );
     } catch (error) {
       run.transient = true;
       // ALLOWED needs a passing thumbnail check; an UNKNOWN item simply stays hidden and is
@@ -174,7 +191,7 @@ export class ClassificationEngine {
       return decision.decision === 'ALLOWED' ? errorDecision(`Thumbnail check failed: ${errorMessage(error)}`) : decision;
     }
     run.signals.add('thumbnail');
-    run.risk = mergeRisk(run.risk, thumbnailRisk(run.thumbnail));
+    run.risk = mergeRisk(run.risk, thumbnailRisk(run.thumbnail, useModel));
     const blocked = riskScreen(run.risk, this.settings, this.thresholds);
     return blocked ? { ...blocked, reason: `Thumbnail: ${blocked.reason}` } : null;
   }

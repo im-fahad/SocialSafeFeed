@@ -68,7 +68,7 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 | Blocked channels  | Channels that are always hidden                                                                                                                                         |
 | Keyword rules     | Blocked words and phrases, allowed words, and extra words per category                                                                                                  |
 | History           | Each checked video with its decision and reason. You can approve or block the channel from here                                                                         |
-| Filtering         | Strictness (standard, strict, maximum); music and dance filters; thumbnail check; Shorts mode; YouTube Restricted Mode; re-check all videos; reset                      |
+| Filtering         | Strictness (standard, strict, maximum); music and dance filters; thumbnail check and image model; Shorts mode; YouTube Restricted Mode; re-check all videos; reset                      |
 | Websites          | Turn Facebook filtering on or off; add or remove other websites to filter. See [Facebook and other websites](#facebook-and-other-websites)                              |
 | Lock & protection | Set, change or remove the parent PIN; how long it stays unlocked; Chrome policy files. See [Parent PIN and protection](#parent-pin-and-protection)                      |
 | Privacy & AI      | History retention, export and import settings, delete data, optional AI review                                                                                          |
@@ -96,7 +96,7 @@ The setup wizard opens when the extension is installed. Run it again from the Ov
 
 What a profile changes and keeps:
 
-- **Every profile turns on** the music and dance filters and the thumbnail check, and turns filtering on. No profile turns on Music, Movies & TV, Comedy, Gaming, Vlogs & pop culture or Fashion & beauty; turn those on yourself if you want them.
+- **Every profile turns on** the music and dance filters, the thumbnail check and the image model, and turns filtering on. No profile turns on Music, Movies & TV, Comedy, Gaming, Vlogs & pop culture or Fashion & beauty; turn those on yourself if you want them.
 - **Categories not in the profile are turned off.**
 - **Kept as they are:** blocked channels, channels you approved before, keyword rules, websites, the PIN, AI settings and history.
 - After applying, the wizard suggests setting a parent PIN if there is none.
@@ -254,7 +254,7 @@ The rules are applied in this order. The first rule that matches decides the res
 3. A blocked term or phrase matches → **hidden**. This covers both the built-in safety terms and your own. Allowed keywords and approved channels cannot override it.
 4. A risk score (adult, sexual, suggestive, dance, music) is at or above the limit for the strictness level → **hidden**. This also applies to approved channels. The dance score counts only while the dance filter is on. The music score counts only while the music filter is on and the Music category is off.
 5. The video looks like Romance & dating (never approvable), or like a category you turned off, more than an approved one → **hidden**. A turned-off category that is related to the approved one does not count (see [Categories](#categories)).
-6. An enabled category matches with enough confidence → **shown**, unless the thumbnail check (if on) finds a risky thumbnail or fails. If the thumbnail check fails, the result is ERROR and the video stays hidden.
+6. An enabled category matches with enough confidence → **shown**, unless the thumbnail check (if on) finds a risky thumbnail or fails. If the thumbnail check fails, the result is ERROR and the video stays hidden. With the [image model](#image-model) on, that includes a model that cannot run.
 7. Everything else → **UNKNOWN (hidden)**.
 
 **Signals used:**
@@ -281,6 +281,27 @@ The rules are applied in this order. The first rule that matches decides the res
 - `error`
 
 A stylesheet injected before YouTube draws anything keeps each tile invisible unless it is marked `allowed`. A tile therefore cannot appear while it is waiting, and a crashed check leaves it hidden. The watch page works the same way: the player, title, description and comments stay hidden, and playback is paused, until the exact video in the URL is allowed.
+
+## Image model
+
+The thumbnail check can use a picture-recognition model as well as the skin-tone check. It is on by default, and you can turn it off under **Filtering → Use the image model**.
+
+- **What it is:** the MobileNetV2 model from [NSFWJS](https://github.com/infinitered/nsfwjs) 4.4.0 (Infinite Red, MIT licence), about 2.6 MB. For each thumbnail it gives five probabilities: drawing, hentai, neutral, porn and sexy.
+- **Where it runs:** in the extension's background worker, with TensorFlow.js (Apache 2.0). It uses the graphics processor through WebGL, or the main processor if WebGL is not available.
+  - The model files come with the extension (`models/nsfw-mobilenet-v2/`). Nothing is downloaded, and no picture leaves the computer.
+  - Only the five numbers are kept with the video's history entry, never the picture.
+- **How the numbers become risk:**
+  - porn + hentai → adult and sexual risk
+  - porn + hentai + sexy → suggestive risk
+  - drawing and neutral add nothing
+
+  The usual limits for the strictness level then apply. With Strict, for example, a thumbnail is hidden once porn + hentai reach 40 %, or porn + hentai + sexy reach 50 %.
+- **It only adds risk.** For each kind of risk, the higher of the model and the skin-tone check counts. Turning the model on never shows a video the skin-tone check would hide.
+- **It fails closed.** If the model cannot load or run, a video that needs the check is hidden (ERROR) and checked again later. The Filtering page shows whether the model is ready and on which processor, and **Test the image model** loads it and times one run.
+- **Speed:** the model loads when the first video needs it. In a test on 31 YouTube thumbnails with WebGL, each one took about 15 ms. On the main processor it can take a few seconds per thumbnail, so pages fill in slowly.
+- **Videos already checked are checked again** when you turn the model on, because the setting is part of the rules.
+
+To update the model, see `scripts/extract-image-model.mjs`. The build checks the model files against the SHA-256 hashes recorded in `scripts/build.mjs`, and fails if they differ.
 
 ## Optional AI review
 
@@ -343,6 +364,7 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 
 - No Google sign-in. The extension never reads cookies or your account.
 - No analytics and no tracking.
+- Thumbnails are checked on this computer. Only a few numbers about each one are kept with its history entry, never the picture.
 - History is kept for 7 days by default. You can set it to none, 1, 7 or 30 days.
   - History stores the video ID, title, channel and the decision with its reason. It never stores descriptions.
   - With "none", decisions are kept only in memory.
@@ -379,10 +401,12 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 - Manifest permissions.
 - Content-stylesheet coverage.
 - AI output parsing and the daily cap.
+- The image model: input conversion, rejecting malformed output, scores from an older model, the risk mapping against the strictness limits, combining with the skin-tone check, which sizes the analyzer fetches, the setting and its requests.
 
 `tests/integration`:
 
 - The full engine: allowlist, precedence of the rules, Shorts, thumbnail failures and timeouts, the AI stage.
+- The image model in the engine: an explicit thumbnail hidden even on an approved channel, racy thumbnails by strictness, cached features checked again when they have no scores from the current model, and failing closed when the model cannot run or returns nothing.
 - Bangla titles: categories, safety terms beating categories, word endings, invisible joiners and Bengali digits.
 - The service worker's caching, statistics and retention.
 - Show once: a grant lets one video play without changing its stored decision, the statistics or the feed, and never overrides a safety block.
@@ -414,14 +438,15 @@ src/
   rules/        categories (terms, known channels, exclusions), Bangla terms (bangla.ts), channel packs (channel-packs.ts), setup profiles (presets.ts), built-in blocked terms
   i18n/         interface language: t() and msg(), and the Bangla dictionary (bn.ts)
   classifier/   keyword, risk, category, thumbnail and AI classifiers; policy.ts (the decision rules); the engine
-  background/   service worker: message handling, caching, statistics, oEmbed, thumbnails, AI setup
+  background/   service worker: message handling, caching, statistics, oEmbed, thumbnails, the image model runtime (TensorFlow.js), AI setup
   content/      content script: stylesheet, selectors, metadata extraction, feed filter, watch guard, observer, empty-page notice
     facebook/   Facebook: selectors, tile reading, stylesheet, observer, player check
     web/        websites you add: YouTube embed detection, stylesheet
     embed/      inside a YouTube embed on a website you add: hides end screens, holds autoplay
   storage/      settings (chrome.storage), history and API key (IndexedDB), statistics
   popup/, dashboard/, ui/   React pages and shared components
-scripts/        build, icon generation, packaging
+models/         the on-device image model (NSFWJS MobileNetV2) and its licence
+scripts/        build, icon generation, packaging, image-model extraction
 ```
 
 ### Adding a category
@@ -463,7 +488,8 @@ So a YouTube redesign shows up as missing videos, never as unfiltered ones. The 
 - **Bangla word endings:** only noun case and plural endings are recognised, on the last word of a phrase. Verb forms (নাচছে, নাচতে) need their own entries.
 - **Text signals can be wrong.**
   - Titles and descriptions can be misleading. Strict mode and the built-in safety terms favour hiding (for example, any title containing "sex" is hidden, even educational ones).
-  - The thumbnail check is a simple skin-tone heuristic: a weak signal, not image recognition.
+  - The skin-tone part of the thumbnail check is a weak signal: sand, wood and warm lighting can look like skin.
+  - The image model is better, but not perfect. In a test on beach volleyball highlights, it hid one men's action shot as "hentai" (a false alarm). It sees only the thumbnail, never the video itself, so a harmless thumbnail on an unsuitable video is not caught by it.
   - Expect some good videos to be hidden. Approve their channel or add allowed words.
 - **Approving a channel by name only can be spoofed** by a channel with the same display name. Approve by @handle where possible. Even then, approval never skips the safety checks.
 - **Name-only feed cards:** when a YouTube card shows only a channel's display name, with no link, the name is compared instead of the @handle and id. This applies to channel packs too.

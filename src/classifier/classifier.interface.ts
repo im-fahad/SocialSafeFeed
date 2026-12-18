@@ -10,6 +10,7 @@ import type {
   AiProviderId,
   ApprovedChannel,
   CategoryId,
+  ImageModelScores,
   RiskDimension,
   RiskScores,
   Settings,
@@ -88,13 +89,40 @@ export interface CategoryOutput {
 /** The video whose thumbnail is checked: YouTube by id, Facebook by the image the page showed. */
 export type ThumbnailTarget = Pick<VideoMetadata, 'videoId' | 'thumbnailUrl'>;
 
+/** RGBA pixels, row by row. */
+export interface PixelGrid {
+  data: Uint8ClampedArray;
+  width: number;
+  height: number;
+}
+
+export interface PixelSize {
+  width: number;
+  height: number;
+}
+
 /** Pixel source for thumbnail analysis; the service worker implements it with fetch + OffscreenCanvas. */
 export interface ThumbnailSource {
-  load(target: ThumbnailTarget, signal: AbortSignal): Promise<{ data: Uint8ClampedArray; width: number; height: number }>;
+  /** Fetches the thumbnail once and returns it scaled to each requested size, in the same order. */
+  load(target: ThumbnailTarget, signal: AbortSignal, sizes: readonly PixelSize[]): Promise<PixelGrid[]>;
+}
+
+export interface ThumbnailOptions {
+  /** Also run the image model; the features then carry its scores, or the call fails. */
+  model: boolean;
 }
 
 export interface ThumbnailAnalyzer {
-  analyze(target: ThumbnailTarget, signal: AbortSignal): Promise<ThumbnailFeatures>;
+  analyze(target: ThumbnailTarget, signal: AbortSignal, options: ThumbnailOptions): Promise<ThumbnailFeatures>;
+}
+
+/**
+ * The on-device image model. Implementations run entirely in the browser and reject on any
+ * failure; the engine then keeps the video hidden.
+ */
+export interface ImageModel {
+  /** Scores one picture of IMAGE_MODEL.inputSize × IMAGE_MODEL.inputSize pixels. */
+  classify(pixels: PixelGrid, signal: AbortSignal): Promise<ImageModelScores>;
 }
 
 export interface AiInput {

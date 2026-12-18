@@ -175,6 +175,7 @@ export function applyPreset(settings: Settings, preset: Preset, choice: PresetCh
     blockMusic: true,
     blockDance: true,
     thumbnailAnalysis: true,
+    imageModel: true,
     setupDone: true,
   };
   const packs: PresetResult['packs'] = [];

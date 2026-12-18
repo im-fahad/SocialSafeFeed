@@ -171,6 +171,8 @@ export interface Settings {
   blockMusic: boolean;
   blockDance: boolean;
   thumbnailAnalysis: boolean;
+  /** Also run the on-device image model on thumbnails (only while thumbnailAnalysis is on). */
+  imageModel: boolean;
   /** Not part of the rules fingerprint: YouTube applies it, it never changes a decision here. */
   restrictedMode: RestrictedMode;
   /** Interface only; never part of the rules fingerprint. */
@@ -213,6 +215,19 @@ export interface ThumbnailFeatures {
   largestRegionRatio: number;
   /** Share of pixels that carry picture content (excludes letterbox bars). */
   contentRatio: number;
+  /** The on-device image model's output, when it ran on this thumbnail. */
+  model?: ImageModelScores;
+}
+
+/** Probabilities (0..1, summing to about 1) from the on-device image model. */
+export interface ImageModelScores {
+  /** Which model produced the scores; scores from another model are recomputed. */
+  version: string;
+  drawing: number;
+  hentai: number;
+  neutral: number;
+  porn: number;
+  sexy: number;
 }
 
 /** Stored shape of an AI verdict (mirrors classifier AiVerdict without importing it). */

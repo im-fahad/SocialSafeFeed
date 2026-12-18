@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { ClassificationEngine, type EngineDeps } from '../../src/classifier/classification-engine';
 import { channelKey } from '../../src/rules/channel-identity';
 import type { Settings, VideoMetadata } from '../../src/shared/types';
-import { FakeAi, FakeThumbnail, NO_RISK, REVEALING_THUMB, makeMeta, makeSettings, verdict } from '../helpers';
+import { FakeAi, FakeThumbnail, NO_RISK, REVEALING_THUMB, SAFE_THUMB, makeMeta, makeSettings, modelScores, verdict } from '../helpers';
 
 function engine(settings: Settings = makeSettings(), deps: Partial<EngineDeps> = {}): ClassificationEngine {
   return new ClassificationEngine(settings, { thumbnail: new FakeThumbnail(), ai: null, now: () => 1_000, ...deps });
@@ -115,8 +115,10 @@ describe('thumbnail stage', () => {
 
   it('times out a hanging thumbnail check as ERROR', async () => {
     const hanging = { analyze: () => new Promise<never>(() => undefined) };
-    const e = engine(makeSettings(), { thumbnail: hanging, timeouts: { thumbnailMs: 20 } });
+    const e = engine(makeSettings(), { thumbnail: hanging, timeouts: { thumbnailMs: 20, imageModelMs: 20 } });
     expect((await e.classify(SCIENCE)).result.decision).toBe('ERROR');
+    const pixelsOnly = engine(makeSettings((s) => (s.imageModel = false)), { thumbnail: hanging, timeouts: { thumbnailMs: 20 } });
+    expect((await pixelsOnly.classify(SCIENCE)).result.decision).toBe('ERROR');
   });
 
   it('skips the thumbnail for items that are already hidden and when disabled', async () => {
@@ -149,9 +151,87 @@ describe('thumbnail stage', () => {
 
   it('reuses cached thumbnail features', async () => {
     const thumb = new FakeThumbnail();
-    const out = await engine(makeSettings(), { thumbnail: thumb }).classify(SCIENCE, { thumbnail: REVEALING_THUMB });
+    const cached = { ...REVEALING_THUMB, model: modelScores() };
+    const out = await engine(makeSettings(), { thumbnail: thumb }).classify(SCIENCE, { thumbnail: cached });
     expect(thumb.calls).toBe(0);
     expect(out.result.decision).toBe('BLOCKED');
+    const pixelsOnly = await engine(makeSettings((s) => (s.imageModel = false)), { thumbnail: thumb }).classify(SCIENCE, {
+      thumbnail: REVEALING_THUMB,
+    });
+    expect(thumb.calls).toBe(0);
+    expect(pixelsOnly.result.decision).toBe('BLOCKED');
+  });
+});
+
+describe('image model', () => {
+  const approved = (mutate?: (s: Settings) => void): Settings =>
+    makeSettings((s) => {
+      const ref = { name: 'Space Lab', handle: null, id: null };
+      s.channels.approved = [{ ...ref, key: channelKey(ref), category: 'science', addedAt: 1 }];
+      mutate?.(s);
+    });
+
+  it('asks for the model only while both thumbnail checks and the model are on', async () => {
+    const thumb = new FakeThumbnail();
+    await engine(makeSettings(), { thumbnail: thumb }).classify(SCIENCE);
+    await engine(makeSettings((s) => (s.imageModel = false)), { thumbnail: thumb }).classify(SCIENCE);
+    expect(thumb.options).toEqual([{ model: true }, { model: false }]);
+  });
+
+  it('shows a video whose thumbnail the model finds neutral', async () => {
+    const out = await engine().classify(SCIENCE);
+    expect(out.result.decision).toBe('ALLOWED');
+    expect(out.thumbnail?.model).toEqual(modelScores());
+  });
+
+  it('hides an explicit thumbnail even on an approved channel with a harmless title', async () => {
+    const thumb = new FakeThumbnail(SAFE_THUMB, modelScores({ neutral: 0.3, porn: 0.6, sexy: 0.1 }));
+    const out = await engine(approved(), { thumbnail: thumb }).classify(SCIENCE);
+    expect(out.result).toMatchObject({ decision: 'BLOCKED' });
+    expect(out.result.reason).toMatch(/^Thumbnail/);
+    expect(out.result.risk.adult).toBeGreaterThanOrEqual(0.6);
+  });
+
+  it('hides a racy thumbnail according to the strictness profile', async () => {
+    const racy = new FakeThumbnail(SAFE_THUMB, modelScores({ neutral: 0.45, sexy: 0.53, porn: 0.01 }));
+    expect(await decide(engine(makeSettings((s) => (s.strictness = 'strict')), { thumbnail: racy }), SCIENCE)).toBe('BLOCKED');
+    expect(await decide(engine(makeSettings((s) => (s.strictness = 'standard')), { thumbnail: racy }), SCIENCE)).toBe('ALLOWED');
+  });
+
+  it('ignores the model when it is turned off, even if cached scores exist', async () => {
+    const cached = { ...SAFE_THUMB, model: modelScores({ neutral: 0.1, porn: 0.9 }) };
+    const out = await engine(makeSettings((s) => (s.imageModel = false))).classify(SCIENCE, { thumbnail: cached });
+    expect(out.result.decision).toBe('ALLOWED');
+  });
+
+  it('checks cached features again when they have no scores from the current model', async () => {
+    const thumb = new FakeThumbnail();
+    const old = { ...SAFE_THUMB, model: { ...modelScores(), version: 'some-older-model' } };
+    await engine(makeSettings(), { thumbnail: thumb }).classify(SCIENCE, { thumbnail: SAFE_THUMB });
+    await engine(makeSettings(), { thumbnail: thumb }).classify(SCIENCE, { thumbnail: old });
+    expect(thumb.calls).toBe(2);
+  });
+
+  it('keeps cached pixel features when there is no image to check again', async () => {
+    const thumb = new FakeThumbnail(new Error('must not be called'));
+    const fb = { ...SCIENCE, videoId: 'fb:2129277550987850' };
+    const out = await engine(makeSettings(), { thumbnail: thumb }).classify(fb, { thumbnail: REVEALING_THUMB });
+    expect(out.result.decision).toBe('BLOCKED');
+    expect(thumb.calls).toBe(0);
+  });
+
+  it('fails closed when the model cannot run or returns no scores', async () => {
+    const broken = new FakeThumbnail(new Error('The image model could not start: webgl: lost; cpu: out of memory'));
+    expect((await engine(approved(), { thumbnail: broken }).classify(SCIENCE)).result).toMatchObject({ decision: 'ERROR', transient: true });
+    const silent = new FakeThumbnail(SAFE_THUMB, null);
+    const out = await engine(approved(), { thumbnail: silent }).classify(SCIENCE);
+    expect(out.result).toMatchObject({ decision: 'ERROR', transient: true });
+    expect(out.result.reason).toMatch(/no scores/);
+  });
+
+  it('never lets a neutral model score overrule the skin check or the title', async () => {
+    expect(await decide(engine(makeSettings(), { thumbnail: new FakeThumbnail(REVEALING_THUMB) }), SCIENCE)).toBe('BLOCKED');
+    expect(await decide(engine(approved()), makeMeta({ ...SCIENCE, title: 'black holes bikini special' }))).toBe('BLOCKED');
   });
 });
 

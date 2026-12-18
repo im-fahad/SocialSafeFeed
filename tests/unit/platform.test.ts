@@ -175,18 +175,18 @@ describe('thumbnail analysis', () => {
   it('scores a picture dominated by one skin-coloured region as risky', () => {
     const f = analyzeThumbnailPixels(image(64, 36, () => SKIN), 64, 36);
     expect(f.largestRegionRatio).toBeGreaterThan(0.9);
-    expect(thumbnailRisk(f).suggestive).toBeGreaterThan(0.6);
+    expect(thumbnailRisk(f, false).suggestive).toBeGreaterThan(0.6);
   });
 
   it('scores a face-sized patch low', () => {
     const f = analyzeThumbnailPixels(image(64, 36, (x, y) => (x > 24 && x < 40 && y > 8 && y < 28 ? SKIN : SKY)), 64, 36);
-    expect(thumbnailRisk(f).suggestive).toBe(0);
+    expect(thumbnailRisk(f, false).suggestive).toBe(0);
   });
 
   it('ignores letterbox bars and handles empty input', () => {
     const f = analyzeThumbnailPixels(image(64, 36, () => [0, 0, 0]), 64, 36);
     expect(f.contentRatio).toBe(0);
-    expect(thumbnailRisk(f).suggestive).toBe(0);
+    expect(thumbnailRisk(f, false).suggestive).toBe(0);
     expect(analyzeThumbnailPixels(new Uint8ClampedArray(0), 0, 0).contentRatio).toBe(0);
   });
 });

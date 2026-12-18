@@ -14,7 +14,7 @@ import {
 import { channelKey, normalizeChannelId, normalizeHandle } from '../rules/channel-identity';
 import { isChannelPackId } from '../rules/channel-packs';
 import { BUILT_IN_RULES_HASH } from '../rules/fingerprint';
-import { AI_DAILY_LIMIT, ANTHROPIC_MODELS, DEFAULT_ANTHROPIC_MODEL, ENGINE_VERSION, LIMITS } from './constants';
+import { AI_DAILY_LIMIT, ANTHROPIC_MODELS, DEFAULT_ANTHROPIC_MODEL, ENGINE_VERSION, IMAGE_MODEL_VERSION, LIMITS } from './constants';
 import { MAX_CUSTOM_SITES, normalizeSiteHost } from './sites';
 import type {
   AiMode,
@@ -47,6 +47,7 @@ export function defaultSettings(): Settings {
     blockMusic: true,
     blockDance: true,
     thumbnailAnalysis: true,
+    imageModel: true,
     restrictedMode: 'strict',
     uiLanguage: 'auto',
     channels: { approved: [], blocked: [] },
@@ -204,6 +205,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     blockMusic: pickBool(raw['blockMusic'], d.blockMusic),
     blockDance: pickBool(raw['blockDance'], d.blockDance),
     thumbnailAnalysis: pickBool(raw['thumbnailAnalysis'], d.thumbnailAnalysis),
+    imageModel: pickBool(raw['imageModel'], d.imageModel),
     restrictedMode: pickEnum(raw['restrictedMode'], RESTRICTED_MODES, d.restrictedMode),
     uiLanguage: pickEnum(raw['uiLanguage'], UI_LANGUAGES, d.uiLanguage),
     channels: { approved: sanitizeApproved(channels['approved']), blocked: sanitizeBlocked(channels['blocked']) },
@@ -274,6 +276,8 @@ export function rulesFingerprint(settings: Settings): string {
     blockMusic: settings.blockMusic,
     blockDance: settings.blockDance,
     thumbnailAnalysis: settings.thumbnailAnalysis,
+    // The model's version too: a new model must not reuse decisions made by the old one.
+    imageModel: settings.thumbnailAnalysis && settings.imageModel ? IMAGE_MODEL_VERSION : false,
     approved: settings.channels.approved.map((c) => [c.key, c.category]),
     blocked: settings.channels.blocked.map((c) => c.key),
     keywords: settings.keywords,
