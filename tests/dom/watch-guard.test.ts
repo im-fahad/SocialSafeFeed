@@ -333,3 +333,89 @@ describe('Shorts that are not approved', () => {
     expect(clicks).not.toHaveBeenCalled();
   });
 });
+
+describe('autoplay after the check', () => {
+  function player(tag: 'ytd-shorts' | 'ytd-watch-flexy'): HTMLVideoElement {
+    const host = document.createElement(tag);
+    const video = document.createElement('video');
+    video.className = 'video-stream html5-main-video';
+    host.append(video);
+    document.body.append(host);
+    return video;
+  }
+
+  function mockPlay() {
+    return vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  }
+
+  it.each([
+    ['Short', `/shorts/${vid(1)}`, 'ytd-shorts'],
+    ['video', `/watch?v=${vid(1)}`, 'ytd-watch-flexy'],
+  ] as const)('restarts a %s it paused once it is allowed', async (_, path, tag) => {
+    const play = mockPlay();
+    const video = player(tag);
+    const t = setup(path);
+    guardToStop = t.guard;
+    video.dispatchEvent(new Event('play')); // YouTube's autoplay, paused while checking
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+    t.calls[0]?.resolve(summary(vid(1), 'ALLOWED'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(play.mock.contexts).toEqual([video]);
+  });
+
+  it('does not start a video it did not pause', async () => {
+    const play = mockPlay();
+    player('ytd-shorts');
+    const t = setup(`/shorts/${vid(1)}`);
+    guardToStop = t.guard;
+    t.calls[0]?.resolve(summary(vid(1), 'ALLOWED'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it('never restarts hover previews or other videos, and does not restart twice', async () => {
+    const play = mockPlay();
+    const main = player('ytd-watch-flexy');
+    const preview = document.createElement('video');
+    document.body.append(preview);
+    const t = setup(`/watch?v=${vid(1)}`);
+    guardToStop = t.guard;
+    preview.dispatchEvent(new Event('play'));
+    main.dispatchEvent(new Event('play'));
+    t.calls[0]?.resolve(summary(vid(1), 'ALLOWED'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(play.mock.contexts).toEqual([main]);
+
+    t.guard.configure({ enabled: true, rulesChanged: true });
+    t.calls[1]?.resolve(summary(vid(1), 'ALLOWED'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it('plays the approved Short reached by skipping', async () => {
+    const play = mockPlay();
+    const video = player('ytd-shorts');
+    const nav = document.createElement('div');
+    nav.id = 'navigation-button-down';
+    const next = document.createElement('button');
+    next.addEventListener('click', () => {
+      history.pushState(null, '', `/shorts/${vid(2)}`);
+    });
+    nav.append(next);
+    document.querySelector('ytd-shorts')?.append(nav);
+
+    const t = setup(`/shorts/${vid(1)}`);
+    guardToStop = t.guard;
+    video.dispatchEvent(new Event('play'));
+    t.calls[0]?.resolve(summary(vid(1), 'BLOCKED'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(play).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(300); // YouTube moved to the next Short
+    video.dispatchEvent(new Event('play'));
+    t.calls[1]?.resolve(summary(vid(2), 'ALLOWED'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(playerAllowed()).toBe(true);
+    expect(play.mock.contexts).toEqual([video]);
+  });
+});

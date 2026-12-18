@@ -134,6 +134,12 @@ export const SHORTS_ACTIVE_MARKER = 'ytd-reel-video-renderer';
 /** YouTube's own "Next video" button in the Shorts player. */
 export const SHORTS_NEXT_BUTTON_SELECTOR = 'ytd-shorts #navigation-button-down button';
 
+/** The main player's video element, which the guard resumes once the video is allowed. */
+export const MAIN_VIDEO_SELECTORS = {
+  shorts: 'ytd-shorts video.html5-main-video',
+  watch: 'ytd-watch-flexy video.html5-main-video',
+} as const;
+
 /** Shorts entry points hidden when Shorts are blocked entirely. */
 export const SHORTS_SELECTORS = [
   'ytd-reel-shelf-renderer',

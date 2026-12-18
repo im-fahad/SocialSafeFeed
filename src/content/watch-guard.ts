@@ -9,6 +9,10 @@
  * "Next video" button. The player stays hidden throughout, so skipping never shows the Short.
  * The usual "not on your approved list" card appears only when the next Short cannot be
  * reached, or after SKIP_LIMIT Shorts in a row were not approved.
+ *
+ * Pausing during the check would otherwise stop autoplay for good, so the guard remembers the
+ * videos it paused itself and resumes the main player once the video is allowed. A video the
+ * user paused is never started.
  */
 import type { DecisionSummary, MetadataSource, VideoMetadata } from '../shared/types';
 import { LruMap } from '../shared/utils/async';
@@ -16,7 +20,7 @@ import { videoIdFromUrl } from '../shared/utils/youtube';
 import { PLAYER_ATTR } from './css';
 import { ExtensionGoneError } from './messaging';
 import type { Overlay, OverlayAction } from './overlay';
-import { SHORTS_NEXT_BUTTON_SELECTOR } from './selectors';
+import { MAIN_VIDEO_SELECTORS, SHORTS_NEXT_BUTTON_SELECTOR } from './selectors';
 import { watchPageMetadata } from './video-extractor';
 
 export interface GuardTarget {
@@ -58,6 +62,7 @@ export class WatchGuard {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private skipTimer: ReturnType<typeof setTimeout> | null = null;
   private skips = 0;
+  private readonly pausedByGuard = new Set<HTMLMediaElement>();
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private lastHref = '';
   private readonly decisions = new LruMap<string, DecisionSummary>(200);
@@ -132,6 +137,7 @@ export class WatchGuard {
       this.state = 'idle';
       this.current = null;
       this.skips = 0;
+      this.pausedByGuard.clear();
       this.cancelTimers();
       this.deps.overlay.hide();
       return;
@@ -189,8 +195,10 @@ export class WatchGuard {
     if (decision.decision === 'ALLOWED') {
       this.state = 'allowed';
       this.skips = 0;
-      this.setAllowedAttr(this.playerShows(target));
+      const shows = this.playerShows(target);
+      this.setAllowedAttr(shows);
       this.deps.overlay.hide();
+      if (shows) this.resumePlayback(target);
       return;
     }
     this.state = 'blocked';
@@ -292,8 +300,21 @@ export class WatchGuard {
 
   private pauseAll(): void {
     for (const video of this.doc.querySelectorAll('video')) {
-      if (!video.paused) video.pause();
+      if (!video.paused) this.pause(video);
     }
+  }
+
+  private pause(media: HTMLMediaElement): void {
+    this.pausedByGuard.add(media);
+    media.pause();
+  }
+
+  /** Restarts the main player if the guard paused it, as YouTube's own autoplay would have. */
+  private resumePlayback(target: GuardTarget): void {
+    const video = this.doc.querySelector<HTMLVideoElement>(MAIN_VIDEO_SELECTORS[target.isShort ? 'shorts' : 'watch']);
+    const resume = video !== null && video.paused && this.pausedByGuard.has(video);
+    this.pausedByGuard.clear();
+    if (resume) video.play().catch(() => undefined);
   }
 
   private readonly onPlay = (event: Event): void => {
@@ -302,7 +323,7 @@ export class WatchGuard {
     if (!target) return; // feed pages: hover previews belong to items that are already allowed
     const allowed = this.state === 'allowed' && this.current?.videoId === target.videoId;
     if (!allowed) {
-      event.target.pause();
+      this.pause(event.target);
       this.check();
     }
   };
