@@ -4,7 +4,7 @@
  */
 import { ClassificationEngine } from '../classifier/classification-engine';
 import { PixelThumbnailAnalyzer } from '../classifier/thumbnail-classifier';
-import { TIMEOUTS } from '../shared/constants';
+import { STORAGE_KEYS, TIMEOUTS } from '../shared/constants';
 import {
   contentSenderSite,
   isContentRequest,
@@ -19,8 +19,10 @@ import {
   type ResponseMap,
   type RuntimeRequest,
 } from '../shared/messages';
+import { canShowOnce, sanitizeGrants, withGrant } from '../shared/show-once';
 import { errorMessage, withTimeout } from '../shared/utils/async';
 import { IdbClassificationStore } from '../storage/classification-storage';
+import { LockStore } from '../storage/lock-storage';
 import { clearApiKey, hasApiKey, setApiKey } from '../storage/secret-storage';
 import { chromeLocalArea, ensureSettings, loadSettings, onSettingsChanged } from '../storage/settings-storage';
 import { AiProviderFactory, hasAnthropicPermission } from './ai-factory';
@@ -35,6 +37,12 @@ const area = chromeLocalArea();
 const stats = new StatsAccumulator(area);
 const thumbnails = new PixelThumbnailAnalyzer(new FetchThumbnailSource());
 const aiFactory = new AiProviderFactory(area);
+const lock = new LockStore();
+
+async function readGrants(): Promise<Record<string, number>> {
+  const raw = await chrome.storage.session.get(STORAGE_KEYS.showOnce);
+  return sanitizeGrants(raw[STORAGE_KEYS.showOnce], Date.now());
+}
 
 const service = new ClassificationService({
   loadSettings: () => loadSettings(area),
@@ -42,6 +50,7 @@ const service = new ClassificationService({
   stats,
   createEngine: (settings) => new ClassificationEngine(settings, { thumbnail: thumbnails, ai: aiFactory.get(settings) }),
   fetchMetadata: (videoId, isShort, source) => fetchVideoMetadata(videoId, isShort, source),
+  isShownOnce: async (videoId) => videoId in (await readGrants()),
 });
 
 const siteScripts = new SiteScripts(chrome.scripting, chromePermissionCheck());
@@ -103,7 +112,38 @@ async function handleContent(request: ContentRequest, tabId: number | undefined)
     case 'page-stats':
       if (tabId !== undefined) setBadge(tabId, request.stats.hidden);
       return null;
+    case 'request-show-once': {
+      const query = new URLSearchParams({ v: request.videoId, short: request.isShort ? '1' : '0' });
+      if (tabId !== undefined) query.set('tab', String(tabId));
+      await chrome.tabs.create({ url: chrome.runtime.getURL(`dashboard.html#show-once?${query.toString()}`), ...(tabId !== undefined ? { openerTabId: tabId } : {}) });
+      return null;
+    }
   }
+}
+
+/** Checks the PIN and the video, records the grant, and tells the video's tab to look again. */
+async function grantShowOnce(request: Extract<AdminRequest, { type: 'grant-show-once' }>): Promise<ResponseMap['grant-show-once']> {
+  const verified = await lock.verify(request.pin);
+  if (!verified.ok) {
+    const seconds = Math.ceil(verified.waitMs / 1000);
+    return {
+      ok: false,
+      message: verified.reason === 'wait' || seconds > 0 ? `Too many wrong PINs. Try again in ${String(seconds)} seconds.` : 'That PIN is not right.',
+    };
+  }
+  const decision = await service.currentDecision(request.videoId, request.isShort);
+  if (!decision) return { ok: false, message: 'This video was not found. Open it again, then press "Show once" again.' };
+  if (decision.decision !== 'ALLOWED') {
+    if (!canShowOnce(decision)) return { ok: false, message: 'This video was hidden for a safety reason, so it cannot be shown once. Change the rules instead.' };
+    const now = Date.now();
+    await chrome.storage.session.set({ [STORAGE_KEYS.showOnce]: withGrant(await readGrants(), request.videoId, now) });
+  }
+  if (request.tabId !== null) {
+    const tabId = request.tabId;
+    await chrome.tabs.sendMessage(tabId, { type: 'show-once-granted', videoId: request.videoId }).catch(() => undefined);
+    await chrome.tabs.update(tabId, { active: true }).catch(() => undefined);
+  }
+  return { ok: true, message: 'The video can play now. It stays allowed for the next 3 hours.' };
 }
 
 const AI_TEST_SAMPLE = {
@@ -150,7 +190,11 @@ async function aiTest(): Promise<AiTestResult> {
   }
 }
 
+/** Admin requests that change or delete data need the parent PIN (when one is set). */
+const LOCKED_ADMIN = new Set<AdminRequest['type']>(['clear-history', 'reset-stats', 'clear-all-data', 'set-api-key', 'clear-api-key']);
+
 async function handleAdmin(request: AdminRequest): Promise<AnyResponse> {
+  if (LOCKED_ADMIN.has(request.type)) await lock.assertCanEdit();
   switch (request.type) {
     case 'get-history':
       return service.history(request.query);
@@ -176,6 +220,10 @@ async function handleAdmin(request: AdminRequest): Promise<AnyResponse> {
       await clearApiKey();
       aiFactory.invalidate();
       return null;
+    case 'get-record':
+      return service.record(request.videoId);
+    case 'grant-show-once':
+      return grantShowOnce(request);
   }
 }
 

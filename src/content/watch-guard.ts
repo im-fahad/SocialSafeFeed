@@ -14,6 +14,7 @@
  * videos it paused itself and resumes the main player once the video is allowed. A video the
  * user paused is never started.
  */
+import { canShowOnce } from '../shared/show-once';
 import type { DecisionSummary, MetadataSource, VideoMetadata } from '../shared/types';
 import { LruMap } from '../shared/utils/async';
 import { videoIdFromUrl } from '../shared/utils/youtube';
@@ -85,6 +86,11 @@ export interface WatchGuardDeps {
   overlay: Overlay;
   /** The site's player; YouTube when omitted. */
   player?: PlayerAdapter;
+  /**
+   * Asks a parent to let this video play once. Offered only for videos hidden because they are
+   * not in an approved category, never for safety reasons.
+   */
+  requestShowOnce?: (target: GuardTarget) => void;
   doc?: Document;
 }
 
@@ -173,6 +179,18 @@ export class WatchGuard {
 
   private playerShows(target: GuardTarget): boolean {
     return this.player.playerShows(target);
+  }
+
+  /**
+   * A parent granted "show once" for a video: forget the cached answer and ask again, so the
+   * service worker's answer (with the grant applied) decides.
+   */
+  recheck(videoId: string): void {
+    for (const isShort of [false, true]) this.decisions.delete(`${videoId}|${String(isShort)}`);
+    if (this.current?.videoId !== videoId) return;
+    this.state = 'idle';
+    this.current = null;
+    this.check();
   }
 
   /** Navigation is starting: withdraw permission until the destination is checked. */
@@ -272,7 +290,10 @@ export class WatchGuard {
       decision.reasonCode === 'shorts-disabled'
         ? `${capitalize(this.player.nouns.short)}s are turned off`
         : `This ${this.noun(target)} is not on your approved list`;
-    this.deps.overlay.showBlocked(title, decision.reason, this.leaveActions());
+    const actions = this.leaveActions();
+    const ask = this.deps.requestShowOnce;
+    if (ask && canShowOnce(decision)) actions.push({ label: 'Show once (parent)', run: () => ask(target) });
+    this.deps.overlay.showBlocked(title, decision.reason, actions);
   }
 
   private leaveActions(): OverlayAction[] {

@@ -7,6 +7,13 @@ export const STORAGE_KEYS = {
   settings: 'ysf.settings',
   stats: 'ysf.stats',
   aiUsage: 'ysf.aiUsage',
+  /** Parent PIN hash (local). Never part of settings, exports or imports. */
+  lock: 'ysf.lock',
+  lockAttempts: 'ysf.lockAttempts',
+  /** Session storage: the lock is open until this time. */
+  unlockedUntil: 'ysf.unlockedUntil',
+  /** Session storage: videos a parent chose to show once, with their expiry. */
+  showOnce: 'ysf.showOnce',
 } as const;
 
 export const DB_NAME = 'youtube-safe-feed';

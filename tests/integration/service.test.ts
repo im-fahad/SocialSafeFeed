@@ -37,6 +37,9 @@ interface Harness {
   clock: { now: number };
   setSettings(next: Settings): void;
   fetchMetadata: { result: VideoMetadata | Error; calls: number };
+  /** Videos a parent chose to show once; set `grantsFail` to make the lookup throw. */
+  grants: Set<string>;
+  grantsFail: boolean;
 }
 
 function harness(initial: Settings = makeSettings(), aiResult: AiVerdict | Error | null = null): Harness {
@@ -52,6 +55,8 @@ function harness(initial: Settings = makeSettings(), aiResult: AiVerdict | Error
       settings = next;
     },
     fetchMetadata: { result: new Error('offline'), calls: 0 },
+    grants: new Set(),
+    grantsFail: false,
     service: null as unknown as ClassificationService,
   };
   const deps: ServiceDeps = {
@@ -69,6 +74,7 @@ function harness(initial: Settings = makeSettings(), aiResult: AiVerdict | Error
     },
     now: () => h.clock.now,
     log: () => undefined,
+    isShownOnce: (videoId) => (h.grantsFail ? Promise.reject(new Error('session storage')) : Promise.resolve(h.grants.has(videoId))),
   };
   h.service = new ClassificationService(deps);
   return h;
@@ -281,5 +287,45 @@ describe('classifyById for Facebook', () => {
     const h = harness(makeSettings((s) => (s.shortsMode = 'block-all')));
     const out = await h.service.classifyById({ videoId: FB, isShort: true, source: 'facebook-player', fallback: reel('How black holes work - astrophysics explained') });
     expect(out.decision.reasonCode).toBe('shorts-disabled');
+  });
+});
+
+describe('show once', () => {
+  const byId = (n: number) => ({ videoId: vid(n), isShort: false, source: 'watch' as const, fallback: null });
+
+  it('lets a granted, not-approved video play without changing the stored verdict or the statistics', async () => {
+    const h = harness();
+    h.fetchMetadata.result = vague(20);
+    expect((await h.service.classifyById(byId(20))).decision.decision).toBe('UNKNOWN');
+
+    h.grants.add(vid(20));
+    const out = await h.service.classifyById(byId(20));
+    expect(out.decision).toMatchObject({ decision: 'ALLOWED', reasonCode: 'shown-once' });
+    expect((await h.service.record(vid(20)))?.result.decision).toBe('UNKNOWN');
+    expect(h.stats.changes.every((c) => c.decision !== 'ALLOWED')).toBe(true);
+    expect(await h.service.currentDecision(vid(20), false)).toMatchObject({ decision: 'UNKNOWN', reasonCode: 'no-category' });
+  });
+
+  it('never overrides a safety block', async () => {
+    const h = harness(makeSettings((s) => (s.keywords.blocked = ['prank'])));
+    h.fetchMetadata.result = science(21, 'Black holes prank');
+    h.grants.add(vid(21));
+    const out = await h.service.classifyById(byId(21));
+    expect(out.decision).toMatchObject({ decision: 'BLOCKED', reasonCode: 'blocked-term' });
+  });
+
+  it('keeps the real verdict when the grant lookup fails', async () => {
+    const h = harness();
+    h.fetchMetadata.result = vague(22);
+    h.grants.add(vid(22));
+    h.grantsFail = true;
+    expect((await h.service.classifyById(byId(22))).decision.decision).toBe('UNKNOWN');
+  });
+
+  it('does not affect the feed', async () => {
+    const h = harness();
+    h.grants.add(vid(23));
+    const [decision] = (await h.service.classifyBatch([vague(23)])).decisions;
+    expect(decision?.decision).toBe('UNKNOWN');
   });
 });

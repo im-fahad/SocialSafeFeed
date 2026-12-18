@@ -2,14 +2,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExtensionGoneError } from '../../src/content/messaging';
 import { Overlay } from '../../src/content/overlay';
+import type { OverlayAction } from '../../src/content/overlay';
 import { guardTarget, SKIP_CONFIRM_MS, SKIP_LIMIT, WatchGuard, type GuardTarget } from '../../src/content/watch-guard';
-import type { DecisionSummary, FinalDecision, VideoMetadata } from '../../src/shared/types';
+import type { DecisionSummary, FinalDecision, ReasonCode, VideoMetadata } from '../../src/shared/types';
 import { vid } from '../helpers';
 
 const PLAYER_ATTR = 'data-ysf-player';
 
-function summary(videoId: string, decision: FinalDecision): DecisionSummary {
-  return { videoId, decision, category: null, confidence: 0, reasonCode: 'no-category', reason: 'Not approved' };
+function summary(videoId: string, decision: FinalDecision, reasonCode: ReasonCode = 'no-category'): DecisionSummary {
+  return { videoId, decision, category: null, confidence: 0, reasonCode, reason: 'Not approved' };
 }
 
 interface Call {
@@ -19,7 +20,7 @@ interface Call {
   reject(error: unknown): void;
 }
 
-function setup(path: string) {
+function setup(path: string, requestShowOnce?: (target: GuardTarget) => void) {
   history.replaceState(null, '', path);
   const calls: Call[] = [];
   const overlay = new Overlay(document);
@@ -35,6 +36,7 @@ function setup(path: string) {
     ),
     onExtensionGone: vi.fn(),
     overlay,
+    ...(requestShowOnce ? { requestShowOnce } : {}),
   };
   const guard = new WatchGuard(deps);
   guard.configure({ enabled: true, rulesChanged: false });
@@ -417,5 +419,49 @@ describe('autoplay after the check', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(playerAllowed()).toBe(true);
     expect(play.mock.contexts).toEqual([video]);
+  });
+});
+
+describe('WatchGuard show once', () => {
+  const actionsOf = (spy: { mock: { calls: unknown[][] } }): OverlayAction[] => {
+    const last = spy.mock.calls.at(-1);
+    return (last?.[2] ?? []) as OverlayAction[];
+  };
+
+  it('offers "Show once (parent)" for a video that is only not approved', async () => {
+    const ask = vi.fn();
+    const t = setup(`/watch?v=${vid(1)}`, ask);
+    guardToStop = t.guard;
+    t.calls[0]?.resolve(summary(vid(1), 'UNKNOWN', 'no-category'));
+    await vi.advanceTimersByTimeAsync(0);
+    const button = actionsOf(t.showBlocked).find((a) => a.label === 'Show once (parent)');
+    expect(button).toBeDefined();
+    button?.run();
+    expect(ask).toHaveBeenCalledWith({ videoId: vid(1), isShort: false, source: 'watch' });
+  });
+
+  it('does not offer it for a safety block', async () => {
+    const t = setup(`/watch?v=${vid(1)}`, vi.fn());
+    guardToStop = t.guard;
+    t.calls[0]?.resolve(summary(vid(1), 'BLOCKED', 'blocked-term'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(actionsOf(t.showBlocked).map((a) => a.label)).not.toContain('Show once (parent)');
+  });
+
+  it('checks the video again after a grant and plays it', async () => {
+    const t = setup(`/watch?v=${vid(1)}`, vi.fn());
+    guardToStop = t.guard;
+    t.calls[0]?.resolve(summary(vid(1), 'UNKNOWN'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(playerAllowed()).toBe(false);
+
+    t.guard.recheck(vid(2)); // another video: ignored
+    expect(t.calls).toHaveLength(1);
+
+    t.guard.recheck(vid(1));
+    expect(t.calls).toHaveLength(2);
+    t.calls[1]?.resolve({ ...summary(vid(1), 'ALLOWED'), reasonCode: 'shown-once' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(playerAllowed()).toBe(true);
   });
 });

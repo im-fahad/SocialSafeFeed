@@ -4,7 +4,7 @@
  * stops any hidden video from playing.
  */
 import { TIMEOUTS } from '../../shared/constants';
-import { isTabRequest } from '../../shared/messages';
+import { parseTabRequest } from '../../shared/messages';
 import { rulesFingerprint } from '../../shared/settings';
 import { matchesCustomSite } from '../../shared/sites';
 import type { PageStats, Settings } from '../../shared/types';
@@ -82,7 +82,7 @@ function main(): void {
   }, 5_000);
 
   chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
-    if (sender.id !== chrome.runtime.id || !isTabRequest(message)) return false;
+    if (sender.id !== chrome.runtime.id || parseTabRequest(message)?.type !== 'get-page-stats') return false;
     sendResponse(pageStats());
     return false;
   });

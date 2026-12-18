@@ -3,8 +3,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { STORAGE_KEYS } from '../shared/constants';
 import type { Settings, Stats } from '../shared/types';
 import { errorMessage } from '../shared/utils/async';
+import { LockedError } from '../storage/lock-storage';
 import { loadSettings, onSettingsChanged, updateSettings } from '../storage/settings-storage';
 import { emptyStats, sanitizeStats } from '../storage/stats-storage';
+import { lockStore } from './lock';
 
 export interface SettingsState {
   settings: Settings | null;
@@ -30,12 +32,14 @@ export function useSettings(): SettingsState {
 
   const update = useCallback(async (mutate: (current: Settings) => Settings): Promise<boolean> => {
     try {
+      // The parent PIN guards every settings change made from these pages.
+      await lockStore().assertCanEdit();
       const next = await updateSettings(mutate);
       setSettings(next);
       setError(null);
       return true;
     } catch (e) {
-      setError(`Your change was not saved: ${errorMessage(e)}`);
+      setError(e instanceof LockedError ? e.message : `Your change was not saved: ${errorMessage(e)}`);
       return false;
     }
   }, []);

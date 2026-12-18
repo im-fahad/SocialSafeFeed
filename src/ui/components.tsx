@@ -63,11 +63,13 @@ export function Segmented<T extends string>({
   options,
   onChange,
   label,
+  disabled = false,
 }: {
   value: T;
   options: readonly SegmentOption<T>[];
   onChange: (next: T) => void;
   label: string;
+  disabled?: boolean;
 }): JSX.Element {
   return (
     <div className="segmented" role="radiogroup" aria-label={label}>
@@ -77,6 +79,7 @@ export function Segmented<T extends string>({
           type="button"
           role="radio"
           aria-checked={option.value === value}
+          disabled={disabled}
           onClick={() => onChange(option.value)}
         >
           {option.label}

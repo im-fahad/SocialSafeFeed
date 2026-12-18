@@ -5,6 +5,7 @@ import {
   isContentRequest,
   isExtensionPageSender,
   isYouTubeContentSender,
+  parseTabRequest,
   restrictToSite,
   sanitizeVideoMetadata,
   validateRuntimeRequest,
@@ -154,5 +155,39 @@ describe('Facebook and website content scripts', () => {
     expect(restrictToSite(byId(vid(2)), 'facebook')).toBeNull();
     expect(restrictToSite(byId(FB), 'facebook')).not.toBeNull();
     expect(restrictToSite({ type: 'page-stats', stats: { allowed: 1, hidden: 0, pending: 0, url: '' } }, 'web')).not.toBeNull();
+  });
+});
+
+describe('show once messages', () => {
+  it('validates the request from a blocked video', () => {
+    expect(validateRuntimeRequest({ type: 'request-show-once', videoId: vid(1), isShort: 'yes' })).toEqual({
+      type: 'request-show-once',
+      videoId: vid(1),
+      isShort: false,
+    });
+    expect(validateRuntimeRequest({ type: 'request-show-once', videoId: 'javascript:alert(1)' })).toBeNull();
+  });
+
+  it('only lets a content script ask about its own site', () => {
+    const fb = validateRuntimeRequest({ type: 'request-show-once', videoId: 'fb:2129277550987850', isShort: true });
+    if (fb?.type !== 'request-show-once') throw new Error('expected a request');
+    expect(restrictToSite(fb, 'youtube')).toBeNull();
+    expect(restrictToSite(fb, 'facebook')).not.toBeNull();
+  });
+
+  it('bounds the PIN and the tab id of a grant, which is admin-only', () => {
+    const ok = validateRuntimeRequest({ type: 'grant-show-once', videoId: vid(1), isShort: true, pin: '4826', tabId: 7 });
+    expect(ok).toEqual({ type: 'grant-show-once', videoId: vid(1), isShort: true, pin: '4826', tabId: 7 });
+    expect(ok && isAdminRequest(ok)).toBe(true);
+    expect(validateRuntimeRequest({ type: 'grant-show-once', videoId: vid(1), pin: '1'.repeat(17), tabId: 7 })).toBeNull();
+    expect(validateRuntimeRequest({ type: 'grant-show-once', videoId: vid(1), pin: '4826', tabId: -1 })).toMatchObject({ tabId: null });
+    expect(validateRuntimeRequest({ type: 'grant-show-once', videoId: 'x', pin: '4826', tabId: 1 })).toBeNull();
+  });
+
+  it('accepts only known messages to a tab', () => {
+    expect(parseTabRequest({ type: 'get-page-stats' })).toEqual({ type: 'get-page-stats' });
+    expect(parseTabRequest({ type: 'show-once-granted', videoId: vid(3) })).toEqual({ type: 'show-once-granted', videoId: vid(3) });
+    expect(parseTabRequest({ type: 'show-once-granted', videoId: '<img>' })).toBeNull();
+    expect(parseTabRequest('get-page-stats')).toBeNull();
   });
 });

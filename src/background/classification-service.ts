@@ -10,6 +10,7 @@
  */
 import type { ClassificationEngine } from '../classifier/classification-engine';
 import { LIMITS } from '../shared/constants';
+import { canShowOnce, shownOnce } from '../shared/show-once';
 import type { DecisionSummary, MetadataSource, Settings, VideoMetadata, VideoRecord } from '../shared/types';
 import { LruMap, errorMessage, localDay } from '../shared/utils/async';
 import { platformOfId } from '../shared/utils/platform';
@@ -33,6 +34,8 @@ export interface ServiceDeps {
   stats: StatsRecorder;
   createEngine(settings: Settings): ClassificationEngine;
   fetchMetadata(videoId: string, isShort: boolean, source: MetadataSource): Promise<VideoMetadata>;
+  /** Whether a parent chose to show this video once (player pages only). */
+  isShownOnce?(videoId: string): Promise<boolean>;
   now?: () => number;
   log?: (message: string, error?: unknown) => void;
 }
@@ -124,6 +127,43 @@ export class ClassificationService {
    * and that is classified (and cached by its metadata) like a feed item.
    */
   async classifyById(request: ByIdRequest, expectedRulesVersion?: string): Promise<{ rulesVersion: string; decision: DecisionSummary }> {
+    const answer = await this.classifyByIdOnly(request, expectedRulesVersion);
+    // A "show once" grant changes the answer for the player only; the stored verdict, the feed
+    // and the statistics keep the real decision.
+    if (canShowOnce(answer.decision) && (await this.shownOnce(request.videoId))) {
+      return { ...answer, decision: shownOnce(answer.decision) };
+    }
+    return answer;
+  }
+
+  private async shownOnce(videoId: string): Promise<boolean> {
+    try {
+      return (await this.deps.isShownOnce?.(videoId)) ?? false;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The last stored result for a video, for the parent's "show once" page. */
+  async record(videoId: string): Promise<VideoRecord | null> {
+    await this.ready();
+    return (await this.lookupMany([videoId])).get(videoId) ?? null;
+  }
+
+  /**
+   * The current verdict for a video a parent wants to show once: the stored one, or for YouTube
+   * a fresh check by id. Null when there is nothing to go on (a Facebook video not seen lately).
+   */
+  async currentDecision(videoId: string, isShort: boolean): Promise<DecisionSummary | null> {
+    const { engine } = await this.ready();
+    const record = await this.record(videoId);
+    if (record && this.isReusable(record, engine)) return summarize(record);
+    if (platformOfId(videoId) !== 'youtube') return record ? summarize(record) : null;
+    const answer = await this.classifyByIdOnly({ videoId, isShort, source: isShort ? 'shorts-player' : 'watch', fallback: null });
+    return answer.decision;
+  }
+
+  private async classifyByIdOnly(request: ByIdRequest, expectedRulesVersion?: string): Promise<{ rulesVersion: string; decision: DecisionSummary }> {
     const { engine } = await this.ready(expectedRulesVersion);
     const previous = (await this.lookupMany([request.videoId])).get(request.videoId) ?? null;
     if (platformOfId(request.videoId) !== 'youtube') {

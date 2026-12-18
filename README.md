@@ -4,6 +4,8 @@ A Chrome extension (Manifest V3) that turns YouTube into a strict allowlist. It 
 
 You can also turn it on for Facebook (Watch, reels and videos in the feed) and for other websites you add. See [Facebook and other websites](#facebook-and-other-websites).
 
+A parent PIN locks the settings, and a parent can let one hidden video play without changing any rule. See [Parent PIN and protection](#parent-pin-and-protection).
+
 | Result of the check                                                    | What you see |
 | ---------------------------------------------------------------------- | ------------ |
 | Approved category, no safety risk                                      | Shown        |
@@ -46,6 +48,7 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 **Popup** (toolbar icon):
 
 - Turn filtering on or off.
+- Unlock with the parent PIN, when one is set. While locked, the controls are greyed out.
 - See the strictness level.
 - Switch categories (grouped by section) and the Shorts mode. With all 27 categories listed, the popup scrolls.
 - See shown, hidden and checking counts for this tab, plus today's totals.
@@ -63,6 +66,7 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 | History           | Each checked video with its decision and reason. You can approve or block the channel from here                                                                         |
 | Filtering         | Strictness (standard, strict, maximum); music and dance filters; thumbnail check; Shorts mode; re-check all videos; reset                                               |
 | Websites          | Turn Facebook filtering on or off; add or remove other websites to filter. See [Facebook and other websites](#facebook-and-other-websites)                              |
+| Lock & protection | Set, change or remove the parent PIN; how long it stays unlocked; Chrome policy files. See [Parent PIN and protection](#parent-pin-and-protection)                      |
 | Privacy & AI      | History retention, export and import settings, delete data, optional AI review                                                                                          |
 
 **Shorts:** the choices are "Allow approved Shorts only" (the default) or "Block all Shorts". Shorts go through the same checks as ordinary videos. In the Shorts player, a Short that is not approved is skipped: the extension presses YouTube's "Next video" button for you, and the skipped Short is never shown. If 20 Shorts in a row are not approved, or the next Short cannot be reached, it stops and shows a message instead.
@@ -86,6 +90,36 @@ YouTube is always filtered. Other sites are off until you turn them on under **S
 - An embedded YouTube video does not start by itself: autoplay is held until you click it.
 - Every other video on the site is always hidden: `<video>` elements and players from other services (Vimeo, Dailymotion, TikTok, Facebook, Twitch and others). Their contents cannot be checked.
 - Removing a site also removes the extension's access to it.
+
+## Parent PIN and protection
+
+Set a PIN under **Settings → Lock & protection** (4 to 8 digits; easy ones such as 1234 or 1111 are refused).
+
+- **What it locks:** every settings page, the popup's switches, and the actions that delete data (clear history, reset statistics, delete all data, the API key). The background worker refuses those actions while locked, so they cannot be sent from elsewhere.
+- **Unlocking:** the PIN opens the settings for 5, 15 or 60 minutes (you choose). The lock also closes when Chrome closes, and **Lock now** closes it at once.
+- **Wrong PINs:** after 5 wrong tries there is a wait of 30 seconds, doubling with each further wrong try, up to 15 minutes.
+- **Forgot the PIN:** remove the extension in `chrome://extensions` and add it again. That clears every setting.
+- The PIN itself is never stored, only a salted PBKDF2-SHA-256 hash (150,000 rounds). It is not included in exported settings.
+
+**Show once.** When a video is hidden only because its category is not approved, or the filter could not tell what it is, its "not approved" card has a **Show once (parent)** button.
+
+1. The button opens a page that names the video and the reason, and asks for the PIN.
+2. With the right PIN, the page closes and the video plays in its tab.
+3. It stays allowed for 3 hours, or until Chrome closes. No rule changes, and the history keeps the real decision.
+
+Videos hidden for a safety reason (blocked words, blocked channels, risk, restricted categories, an AI objection) have no such button, and the background worker refuses a request to show one. Show once works on YouTube and Facebook video pages. Shorts and reels that are not approved are skipped instead, so the button appears there only when skipping stops. Videos in a feed stay hidden.
+
+**Chrome policies.** A PIN cannot stop someone opening an Incognito or Guest window, adding a Chrome profile, or turning the extension off in `chrome://extensions`. Chrome's own policies can. The Lock & protection page writes a policy file for macOS (a configuration profile) or Windows (a `.reg` file). It sets:
+
+| Policy                                                    | Effect                                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `IncognitoModeAvailability` = 1                           | No Incognito windows                                                      |
+| `BrowserGuestModeEnabled` = false                         | No Guest windows                                                          |
+| `BrowserAddPersonEnabled` = false                         | No new Chrome profiles                                                    |
+| `URLBlocklist` = `chrome://extensions` (optional)         | The extensions page cannot be opened, so the extension cannot be turned off there |
+| `ExtensionInstallForcelist`, `DeveloperToolsAvailability` = 2 | Only for a copy from the Chrome Web Store: always installed, no developer tools |
+
+The last row is left out for a copy loaded with "Load unpacked", because Chrome can only force-install Web Store extensions, and turning off developer tools would also disable an unpacked extension. Install the file yourself: on macOS, open it and approve it in System Settings → Privacy & Security → Profiles; on Windows, double-click it (administrator account needed). `chrome://policy` shows what Chrome applied. These files have been checked by the tests for their content, but not installed on a real Mac or PC.
 
 ## Categories
 
@@ -206,7 +240,8 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 - History is kept for 7 days by default. You can set it to none, 1, 7 or 30 days.
   - History stores the video ID, title, channel and the decision with its reason. It never stores descriptions.
   - With "none", decisions are kept only in memory.
-- Exported settings never include your API key or your cloud consent.
+- Exported settings never include your API key, your cloud consent, or the parent PIN.
+- "Show once" grants are kept in session storage, so they disappear when Chrome closes.
 - The extension never runs remote code, never inserts page HTML, and uses a strict content security policy. The build fails if a bundle contains `eval`, `new Function`, or remote scripts.
 
 ## Development
@@ -229,6 +264,8 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 - Settings import and sanitising.
 - Message validation.
 - Storage, including failures.
+- The parent PIN: format rules, hashing, wrong-guess waits, auto-lock, and failing closed when storage cannot be read.
+- Show once: which decisions qualify, grant expiry, and the Chrome policy files.
 - Manifest permissions.
 - Content-stylesheet coverage.
 - AI output parsing and the daily cap.
@@ -237,12 +274,13 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 
 - The full engine: allowlist, precedence of the rules, Shorts, thumbnail failures and timeouts, the AI stage.
 - The service worker's caching, statistics and retention.
+- Show once: a grant lets one video play without changing its stored decision, the statistics or the feed, and never overrides a safety block.
 
 `tests/dom` (jsdom):
 
 - Reading YouTube item markup.
 - The feed filter failing closed: errors, timeouts, missing answers, rule changes, recycled elements.
-- The watch-page guard.
+- The watch-page guard, including the Show once button and re-checking after a grant.
 - Facebook: finding and reading tiles, reels and feed posts; the stylesheet; tiles that Facebook reuses; which video the player check is tied to; skipping reels.
 - Other websites: recognising YouTube embeds and placeholders, hiding everything else, and finding the page an embed sits in.
 
@@ -318,11 +356,7 @@ So a YouTube redesign shows up as missing videos, never as unfiltered ones. The 
   - Facebook comments, Stories, Messenger and Marketplace
 - **Facebook markup changes often**, and Facebook gives tiles no stable names. The extension finds videos by their links (`/reel/`, `/videos/`, `/watch/?v=`), and anything it cannot tie to one video stays hidden. Its rules are in `src/content/facebook/selectors.ts`. They were checked against logged-out Facebook Watch and video pages in December 2026; the reel viewer needs a signed-in account, so check it after you sign in.
 - **Facebook tiles without an image:** when a tile has no image the extension can read, the thumbnail check is skipped and the tile is decided on its text alone.
-- **Not a parental lock.** Anyone at the computer can bypass it by:
-  - turning the extension off
-  - using an Incognito window
-  - using another browser or profile
-
-  For a child's computer, combine it with a supervised Chrome profile or OS-level controls.
+- **The PIN alone is not a full parental lock.** Without the Chrome policies on the Lock & protection page, anyone at the computer can still turn the extension off, use an Incognito or Guest window, or add a Chrome profile. With them, an unpacked copy can still be removed from its toolbar menu, and no policy covers other browsers. For a child's computer, also give the child a standard (not administrator) account, and use a supervised Chrome profile or OS-level controls.
+- **The PIN hash is readable** by someone who opens developer tools on an extension page, and a 4-digit PIN can then be guessed offline. The Web Store policy file turns developer tools off; for an unpacked copy, use a longer PIN.
 - **Statistics with history set to "none":** a video may be counted again on the same day after Chrome restarts the background worker.
 - **Chrome built-in AI** may not be available from an extension's background worker on every Chrome version. The page then shows it as unavailable, and the rules work alone.

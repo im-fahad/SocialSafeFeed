@@ -34,7 +34,9 @@ export type ContentRequest =
       /** Metadata read from the page, used only if YouTube's oEmbed lookup fails. */
       fallback: VideoMetadata | null;
     }
-  | { type: 'page-stats'; stats: PageStats };
+  | { type: 'page-stats'; stats: PageStats }
+  /** The user pressed "Show once" on a blocked video: open the parent's confirmation page. */
+  | { type: 'request-show-once'; videoId: string; isShort: boolean };
 
 /** Sent only by the extension's own pages (popup, dashboard). */
 export type AdminRequest =
@@ -45,7 +47,10 @@ export type AdminRequest =
   | { type: 'ai-status' }
   | { type: 'ai-test' }
   | { type: 'set-api-key'; key: string }
-  | { type: 'clear-api-key' };
+  | { type: 'clear-api-key' }
+  | { type: 'get-record'; videoId: string }
+  /** Checked in the service worker: the PIN (if one is set) and that the video qualifies. */
+  | { type: 'grant-show-once'; videoId: string; isShort: boolean; pin: string; tabId: number | null };
 
 export type RuntimeRequest = ContentRequest | AdminRequest;
 
@@ -77,24 +82,29 @@ export interface ResponseMap {
   'ai-test': AiTestResult;
   'set-api-key': null;
   'clear-api-key': null;
+  'request-show-once': null;
+  'get-record': VideoRecord | null;
+  'grant-show-once': { ok: boolean; message: string };
 }
 
 export type Envelope<T> = { ok: true; data: T } | { ok: false; error: string };
 
 // ---------------------------------------------------------------- requests to a content script
 
-export interface TabRequest {
-  type: 'get-page-stats';
-}
+export type TabRequest = { type: 'get-page-stats' } | { type: 'show-once-granted'; videoId: string };
 
-/** Messages to a tab arrive untyped; only this exact shape is answered. */
-export function isTabRequest(raw: unknown): raw is TabRequest {
-  return typeof raw === 'object' && raw !== null && (raw as Record<string, unknown>)['type'] === 'get-page-stats';
+/** Messages to a tab arrive untyped; only these exact shapes are accepted. */
+export function parseTabRequest(raw: unknown): TabRequest | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (r['type'] === 'get-page-stats') return { type: 'get-page-stats' };
+  if (r['type'] === 'show-once-granted' && isItemId(r['videoId'])) return { type: 'show-once-granted', videoId: r['videoId'] };
+  return null;
 }
 
 // ---------------------------------------------------------------- validation
 
-const CONTENT_TYPES = new Set<ContentRequest['type']>(['classify-batch', 'classify-by-id', 'page-stats']);
+const CONTENT_TYPES = new Set<ContentRequest['type']>(['classify-batch', 'classify-by-id', 'page-stats', 'request-show-once']);
 const ADMIN_TYPES = new Set<AdminRequest['type']>([
   'get-history',
   'clear-history',
@@ -104,6 +114,8 @@ const ADMIN_TYPES = new Set<AdminRequest['type']>([
   'ai-test',
   'set-api-key',
   'clear-api-key',
+  'get-record',
+  'grant-show-once',
 ]);
 const SOURCES: readonly MetadataSource[] = ['feed', 'watch', 'shorts-player', 'facebook-feed', 'facebook-player', 'embed'];
 const DECISIONS: readonly FinalDecision[] = ['ALLOWED', 'BLOCKED', 'UNKNOWN', 'ERROR'];
@@ -191,6 +203,8 @@ function validateContentRequest(r: Record<string, unknown>): ContentRequest | nu
         stats: { allowed: count(s['allowed']), hidden: count(s['hidden']), pending: count(s['pending']), url: cleanText(s['url'], 500) },
       };
     }
+    case 'request-show-once':
+      return isItemId(r['videoId']) ? { type: 'request-show-once', videoId: r['videoId'], isShort: r['isShort'] === true } : null;
     default:
       return null;
   }
@@ -203,6 +217,14 @@ function validateAdminRequest(r: Record<string, unknown>): AdminRequest | null {
     case 'set-api-key': {
       const key = str(r['key']).trim();
       return key.length > 0 && key.length <= 300 ? { type: 'set-api-key', key } : null;
+    }
+    case 'get-record':
+      return isItemId(r['videoId']) ? { type: 'get-record', videoId: r['videoId'] } : null;
+    case 'grant-show-once': {
+      if (!isItemId(r['videoId'])) return null;
+      const pin = str(r['pin']);
+      const tabId = typeof r['tabId'] === 'number' && Number.isInteger(r['tabId']) && r['tabId'] >= 0 ? r['tabId'] : null;
+      return pin.length <= 16 ? { type: 'grant-show-once', videoId: r['videoId'], isShort: r['isShort'] === true, pin, tabId } : null;
     }
     case 'clear-history':
     case 'reset-stats':
@@ -285,6 +307,7 @@ export function restrictToSite(request: ContentRequest, site: ContentSite): Cont
     case 'classify-batch':
       return { ...request, items: request.items.filter((item) => platformOfId(item.videoId) === platform) };
     case 'classify-by-id':
+    case 'request-show-once':
       return platformOfId(request.videoId) === platform ? request : null;
     case 'page-stats':
       return request;

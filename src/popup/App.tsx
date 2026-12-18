@@ -7,6 +7,7 @@ import { Notice, Segmented, Switch } from '../ui/components';
 import { formatCount } from '../ui/format';
 import { hiddenCount, useNow, useSettings, useStats } from '../ui/hooks';
 import { Icon } from '../ui/icons';
+import { LockBadge, UnlockForm, useLock } from '../ui/lock';
 
 const STRICTNESS_LABEL: Readonly<Record<Strictness, string>> = {
   standard: 'Standard',
@@ -50,11 +51,13 @@ export function App(): JSX.Element {
   const stats = useStats();
   const now = useNow();
   const page = usePageStats();
+  const lock = useLock();
 
   if (!settings) return <div className="popup loading muted">Loading…</div>;
 
   const today = stats.daily[localDay(now)];
   const enabled = settings.enabled;
+  const locked = lock.locked;
 
   return (
     <div className="popup">
@@ -71,11 +74,25 @@ export function App(): JSX.Element {
         <Switch
           checked={enabled}
           label="Filtering"
+          disabled={locked}
           onChange={(next) => void update((s) => ({ ...s, enabled: next }))}
         />
       </header>
 
       {error ? <Notice tone="error">{error}</Notice> : null}
+
+      {lock.status?.hasPin ? (
+        lock.locked ? (
+          <section className="card popup-section" aria-labelledby="lock-heading">
+            <h2 id="lock-heading" className="section-title">
+              <Icon name="lock" size={14} /> Locked by a parent
+            </h2>
+            <UnlockForm store={lock.store} status={lock.status} idPrefix="popup-unlock" />
+          </section>
+        ) : (
+          <LockBadge store={lock.store} status={lock.status} />
+        )
+      ) : null}
 
       {enabled ? (
         <div className="mode-line">
@@ -137,7 +154,7 @@ export function App(): JSX.Element {
                     type="button"
                     className="chip"
                     aria-pressed={on}
-                    disabled={!enabled}
+                    disabled={!enabled || locked}
                     onClick={() =>
                       void update((s) => ({ ...s, categories: { ...s.categories, [cat.id]: !s.categories[cat.id] } }))
                     }
@@ -160,6 +177,7 @@ export function App(): JSX.Element {
           label="Shorts"
           value={settings.shortsMode}
           options={SHORTS_OPTIONS}
+          disabled={locked}
           onChange={(next) => void update((s) => ({ ...s, shortsMode: next }))}
         />
       </section>

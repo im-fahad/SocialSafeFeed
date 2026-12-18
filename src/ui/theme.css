@@ -420,3 +420,27 @@ a {
   height: 16px;
   flex: none;
 }
+
+/* ---------------------------------------------------------------- parent lock */
+
+.unlock-form {
+  display: grid;
+  gap: 10px;
+}
+
+.pin-input {
+  width: 100%;
+  max-width: 220px;
+  font-size: 18px;
+  letter-spacing: 0.3em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lock-badge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+}

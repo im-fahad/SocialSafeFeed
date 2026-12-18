@@ -5,7 +5,7 @@
  * script only ever grants visibility.
  */
 import { CONTENT_TIMING, TIMEOUTS } from '../../shared/constants';
-import { isTabRequest } from '../../shared/messages';
+import { parseTabRequest } from '../../shared/messages';
 import { defaultSettings, rulesFingerprint } from '../../shared/settings';
 import type { Settings, VideoMetadata } from '../../shared/types';
 import { sleep } from '../../shared/utils/async';
@@ -90,6 +90,7 @@ function main(): void {
       if (response.rulesVersion !== rulesVersion) void refreshSettings();
       return response.decision;
     },
+    requestShowOnce: (target) => notify({ type: 'request-show-once', videoId: target.videoId, isShort: target.isShort }),
   });
 
   const observer = new FacebookObserver(filter, {
@@ -148,8 +149,10 @@ function main(): void {
   };
 
   chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
-    if (sender.id !== chrome.runtime.id || !isTabRequest(message)) return false;
-    sendResponse(filter.pageStats());
+    const tabRequest = sender.id === chrome.runtime.id ? parseTabRequest(message) : null;
+    if (!tabRequest) return false;
+    if (tabRequest.type === 'show-once-granted') guard.recheck(tabRequest.videoId);
+    else sendResponse(filter.pageStats());
     return false;
   });
 

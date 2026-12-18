@@ -64,7 +64,9 @@ export type ReasonCode =
   | 'classifier-error'
   | 'ai-approved'
   | 'ai-risk'
-  | 'ai-disagrees';
+  | 'ai-disagrees'
+  /** A parent let this one video play for a few hours (never stored as a lasting verdict). */
+  | 'shown-once';
 
 export type SignalSource = 'keyword' | 'risk' | 'category' | 'channel' | 'thumbnail' | 'ai';
 

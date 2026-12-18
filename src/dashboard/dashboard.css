@@ -602,3 +602,72 @@ body {
     forced-color-adjust: none;
   }
 }
+
+/* ---------------------------------------------------------------- lock screen and protection */
+
+.lock-screen {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.lock-loading {
+  padding: 24px;
+}
+
+.lock-card {
+  display: grid;
+  gap: 14px;
+  width: min(440px, 100%);
+  padding: 28px;
+}
+
+.lock-card h1 {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.lock-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent-wash);
+  color: var(--accent-ink);
+}
+
+.show-once-video {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.pin-form {
+  display: grid;
+  gap: 12px;
+}
+
+.pin-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.policy-list code {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
+.numbered {
+  list-style: decimal;
+}
+
+.field.fit {
+  justify-items: start;
+}

@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore, type JSX } from 'react';
 import { Notice, Switch } from '../ui/components';
 import { useSettings } from '../ui/hooks';
 import { Icon, type IconName } from '../ui/icons';
+import { LockBadge, LockScreen, useLock } from '../ui/lock';
 import { Categories } from './pages/Categories';
 import { Channels } from './pages/Channels';
 import { Filtering } from './pages/Filtering';
@@ -10,6 +11,8 @@ import { History } from './pages/History';
 import { Keywords } from './pages/Keywords';
 import { Overview } from './pages/Overview';
 import { Privacy } from './pages/Privacy';
+import { Protection } from './pages/Protection';
+import { ShowOnce } from './pages/ShowOnce';
 import { Websites } from './pages/Websites';
 import type { PageProps } from './pages/shared';
 
@@ -22,10 +25,14 @@ const ROUTES = [
   { id: 'history', label: 'Filtering history', icon: 'clock' },
   { id: 'filtering', label: 'Filtering', icon: 'sliders' },
   { id: 'websites', label: 'Websites', icon: 'globe' },
+  { id: 'protection', label: 'Lock & protection', icon: 'key' },
   { id: 'privacy', label: 'Privacy & AI', icon: 'lock' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName }[];
 
-type RouteId = (typeof ROUTES)[number]['id'];
+/** Pages reached only from a link, not the sidebar. "show-once" opens without the PIN gate: it asks for the PIN itself. */
+const HIDDEN_ROUTES = ['show-once'] as const;
+
+type RouteId = (typeof ROUTES)[number]['id'] | (typeof HIDDEN_ROUTES)[number];
 
 export interface Route {
   id: RouteId;
@@ -36,8 +43,8 @@ export interface Route {
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#\/?/, '');
   const [path = '', search = ''] = raw.split('?', 2);
-  const match = ROUTES.find((r) => r.id === path);
-  return { id: match ? match.id : 'overview', query: new URLSearchParams(search) };
+  const match = [...ROUTES.map((r) => r.id), ...HIDDEN_ROUTES].find((id) => id === path);
+  return { id: match ?? 'overview', query: new URLSearchParams(search) };
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -72,8 +79,12 @@ function Page({ route, props }: { route: Route; props: PageProps }): JSX.Element
       return <Filtering {...props} />;
     case 'websites':
       return <Websites {...props} />;
+    case 'protection':
+      return <Protection />;
     case 'privacy':
       return <Privacy {...props} />;
+    case 'show-once':
+      return <ShowOnce query={route.query} />;
   }
 }
 
@@ -81,11 +92,16 @@ export function App(): JSX.Element {
   const hash = useSyncExternalStore(subscribe, getHash);
   const route = parseHash(hash);
   const { settings, error, update } = useSettings();
+  const lock = useLock();
   const current = ROUTES.find((r) => r.id === route.id) ?? ROUTES[0];
 
   useEffect(() => {
-    document.title = `${current.label} · YouTube Safe Feed`;
-  }, [current.label]);
+    if (route.id !== 'show-once') document.title = `${current.label} · YouTube Safe Feed`;
+  }, [current.label, route.id]);
+
+  if (route.id === 'show-once') return <ShowOnce query={route.query} />;
+  if (!lock.status) return <p className="muted lock-loading">Loading…</p>;
+  if (lock.locked) return <LockScreen store={lock.store} status={lock.status} />;
 
   return (
     <div className="layout">
@@ -107,6 +123,7 @@ export function App(): JSX.Element {
             />
           </div>
         ) : null}
+        <LockBadge store={lock.store} status={lock.status} />
         <nav aria-label="Dashboard">
           <ul className="nav">
             {ROUTES.map((r) => (
