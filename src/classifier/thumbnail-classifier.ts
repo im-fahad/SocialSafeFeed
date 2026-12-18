@@ -10,7 +10,7 @@
  */
 import type { RiskScores, ThumbnailFeatures } from '../shared/types';
 import { clamp01 } from '../shared/utils/matcher';
-import type { ThumbnailAnalyzer, ThumbnailSource } from './classifier.interface';
+import type { ThumbnailAnalyzer, ThumbnailSource, ThumbnailTarget } from './classifier.interface';
 
 function isSkin(r: number, g: number, b: number): boolean {
   // YCbCr range (Chai & Ngan) covers light to dark skin tones…
@@ -94,8 +94,8 @@ export function thumbnailRisk(f: ThumbnailFeatures): Partial<RiskScores> {
 export class PixelThumbnailAnalyzer implements ThumbnailAnalyzer {
   constructor(private readonly source: ThumbnailSource) {}
 
-  async analyze(videoId: string, signal: AbortSignal): Promise<ThumbnailFeatures> {
-    const { data, width, height } = await this.source.load(videoId, signal);
+  async analyze(target: ThumbnailTarget, signal: AbortSignal): Promise<ThumbnailFeatures> {
+    const { data, width, height } = await this.source.load(target, signal);
     return analyzeThumbnailPixels(data, width, height);
   }
 }

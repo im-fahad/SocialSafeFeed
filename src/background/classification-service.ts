@@ -12,6 +12,7 @@ import type { ClassificationEngine } from '../classifier/classification-engine';
 import { LIMITS } from '../shared/constants';
 import type { DecisionSummary, MetadataSource, Settings, VideoMetadata, VideoRecord } from '../shared/types';
 import { LruMap, errorMessage, localDay } from '../shared/utils/async';
+import { platformOfId } from '../shared/utils/platform';
 import { metadataHash } from '../shared/utils/youtube';
 import { queryRecords, type ClassificationStore, type HistoryQuery } from '../storage/classification-storage';
 import type { StatsRecorder } from './stats-accumulator';
@@ -117,10 +118,22 @@ export class ClassificationService {
     return { rulesVersion: engine.rulesVersion, decisions: records.map(summarize) };
   }
 
-  /** Watch page / Shorts player: classify a video from its id alone. */
+  /**
+   * Watch page / Shorts player: classify a video from its id alone. YouTube videos are looked
+   * up through oEmbed. Facebook has no public lookup, so its player sends what the page shows,
+   * and that is classified (and cached by its metadata) like a feed item.
+   */
   async classifyById(request: ByIdRequest, expectedRulesVersion?: string): Promise<{ rulesVersion: string; decision: DecisionSummary }> {
     const { engine } = await this.ready(expectedRulesVersion);
     const previous = (await this.lookupMany([request.videoId])).get(request.videoId) ?? null;
+    if (platformOfId(request.videoId) !== 'youtube') {
+      const meta = request.fallback
+        ? { ...request.fallback, isShort: request.isShort, source: request.source }
+        : emptyMetadata(request);
+      const { record, changed } = await this.resolve(engine, meta, previous);
+      if (changed) await this.save([record]);
+      return { rulesVersion: engine.rulesVersion, decision: summarize(record) };
+    }
     if (
       previous &&
       this.isReusable(previous, engine) &&
@@ -141,15 +154,7 @@ export class ClassificationService {
       lookupFailed = true;
       meta = request.fallback?.title
         ? { ...request.fallback, isShort: request.isShort, source: request.source }
-        : {
-            videoId: request.videoId,
-            title: '',
-            channel: { name: '', handle: null, id: null },
-            description: '',
-            extraText: '',
-            isShort: request.isShort,
-            source: request.source,
-          };
+        : emptyMetadata(request);
     }
     const { record } = await this.resolve(engine, meta, previous);
     if (lookupFailed && !meta.title) {
@@ -306,6 +311,18 @@ export class ClassificationService {
     this.memory.clear();
     await this.deps.store.clear();
   }
+}
+
+function emptyMetadata(request: ByIdRequest): VideoMetadata {
+  return {
+    videoId: request.videoId,
+    title: '',
+    channel: { name: '', handle: null, id: null },
+    description: '',
+    extraText: '',
+    isShort: request.isShort,
+    source: request.source,
+  };
 }
 
 /** Records read back from IndexedDB are checked before reuse; anything odd is reclassified. */

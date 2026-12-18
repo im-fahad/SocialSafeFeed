@@ -20,6 +20,7 @@ import type {
 } from '../shared/types';
 import { errorMessage, withTimeout } from '../shared/utils/async';
 import { round2 } from '../shared/utils/matcher';
+import { hasThumbnailSource } from '../shared/utils/platform';
 import { CategoryClassifier } from './category-classifier';
 import {
   prepareVideo,
@@ -151,15 +152,18 @@ export class ClassificationEngine {
     return this.finish(run, aiEligible ? await this.aiStage(run, decision) : decision);
   }
 
-  /** Returns a final decision if the thumbnail settles it, otherwise null to continue. */
+  /**
+   * Returns a final decision if the thumbnail settles it, otherwise null to continue.
+   * A Facebook item whose page showed no image (often the case in the reel player) has nothing
+   * to check: it is decided on its text, like any video when thumbnail checks are turned off.
+   * An image that exists but cannot be checked is a failure, and an ALLOWED item stays hidden.
+   */
   private async thumbnailStage(run: Run, decision: Decision, aiEligible: boolean): Promise<Decision | null> {
     const analyzer = this.deps.thumbnail;
-    if (!analyzer || !this.settings.thumbnailAnalysis) return null;
+    if (!analyzer || !this.settings.thumbnailAnalysis || (!run.thumbnail && !hasThumbnailSource(run.meta))) return null;
     if (decision.decision !== 'ALLOWED' && !aiEligible) return null;
     try {
-      run.thumbnail ??= await withTimeout('Thumbnail analysis', this.thumbnailMs, (signal) =>
-        analyzer.analyze(run.meta.videoId, signal),
-      );
+      run.thumbnail ??= await withTimeout('Thumbnail analysis', this.thumbnailMs, (signal) => analyzer.analyze(run.meta, signal));
     } catch (error) {
       run.transient = true;
       // ALLOWED needs a passing thumbnail check; an UNKNOWN item simply stays hidden and is

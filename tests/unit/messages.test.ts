@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  contentSenderSite,
   isAdminRequest,
   isContentRequest,
   isExtensionPageSender,
   isYouTubeContentSender,
+  restrictToSite,
   sanitizeVideoMetadata,
   validateRuntimeRequest,
+  type ContentSite,
 } from '../../src/shared/messages';
 import { vid } from '../helpers';
 
@@ -90,5 +93,66 @@ describe('sender checks', () => {
     expect(isExtensionPageSender({ id: EXT, url: `${ORIGIN}dashboard.html` }, EXT, ORIGIN)).toBe(true);
     expect(isExtensionPageSender({ id: EXT, url: 'https://www.youtube.com/', tab: { id: 1 } }, EXT, ORIGIN)).toBe(false);
     expect(isExtensionPageSender({ id: 'other', url: `${ORIGIN}dashboard.html` }, EXT, ORIGIN)).toBe(false);
+  });
+});
+
+describe('Facebook and website content scripts', () => {
+  const FB = 'fb:2129277550987850';
+  const IMG = 'https://scontent.xx.fbcdn.net/v/t15/1.jpg?oh=a';
+  const sender = (url: string, frameId = 0) => ({ id: EXT, url, tab: { id: 1 }, frameId });
+
+  it('accepts Facebook ids and keeps only a Facebook CDN thumbnail', () => {
+    expect(sanitizeVideoMetadata({ videoId: FB, title: 'A reel', source: 'facebook-feed', thumbnailUrl: IMG })).toMatchObject({
+      videoId: FB,
+      source: 'facebook-feed',
+      thumbnailUrl: IMG,
+    });
+    const evil = sanitizeVideoMetadata({ videoId: FB, title: 'x', thumbnailUrl: 'https://evil.example/a.jpg' });
+    expect(evil).not.toHaveProperty('thumbnailUrl');
+    // YouTube items never carry a page-supplied thumbnail address.
+    expect(sanitizeVideoMetadata({ videoId: vid(1), title: 'x', thumbnailUrl: IMG })).not.toHaveProperty('thumbnailUrl');
+    expect(sanitizeVideoMetadata({ videoId: 'fb:../1', title: 'x' })).toBeNull();
+  });
+
+  it('accepts a Facebook player check', () => {
+    const req = validateRuntimeRequest({ type: 'classify-by-id', rulesVersion: 'v', videoId: FB, isShort: true, source: 'facebook-player', fallback: null });
+    expect(req).toMatchObject({ type: 'classify-by-id', videoId: FB, source: 'facebook-player' });
+  });
+
+  it('tells YouTube, Facebook and other websites apart, top frame only', () => {
+    expect(contentSenderSite(sender('https://www.youtube.com/watch?v=x'), EXT)).toBe('youtube');
+    expect(contentSenderSite(sender('https://www.facebook.com/reel/1'), EXT)).toBe('facebook');
+    expect(contentSenderSite(sender('https://web.facebook.com/watch/'), EXT)).toBe('facebook');
+    expect(contentSenderSite(sender('https://news.example.com/'), EXT)).toBe('web');
+    expect(contentSenderSite(sender('https://www.facebook.com/', 2), EXT)).toBeNull();
+    expect(contentSenderSite(sender('http://news.example.com/'), EXT)).toBeNull();
+    expect(contentSenderSite({ id: EXT, url: `${ORIGIN}dashboard.html` }, EXT)).toBeNull();
+    expect(contentSenderSite({ ...sender('https://www.facebook.com/'), id: 'other' }, EXT)).toBeNull();
+  });
+
+  it('lets each site ask only about its own kind of video', () => {
+    const batch = validateRuntimeRequest({
+      type: 'classify-batch',
+      rulesVersion: 'v',
+      items: [
+        { videoId: vid(1), title: 'yt' },
+        { videoId: FB, title: 'fb' },
+      ],
+    });
+    if (batch?.type !== 'classify-batch') throw new Error('expected a batch');
+    const ids = (site: ContentSite) => {
+      const r = restrictToSite(batch, site);
+      return r?.type === 'classify-batch' ? r.items.map((i) => i.videoId) : null;
+    };
+    expect(ids('youtube')).toEqual([vid(1)]);
+    expect(ids('web')).toEqual([vid(1)]);
+    expect(ids('facebook')).toEqual([FB]);
+
+    const byId = (videoId: string) => ({ type: 'classify-by-id' as const, rulesVersion: 'v', videoId, isShort: false, source: 'watch' as const, fallback: null });
+    expect(restrictToSite(byId(FB), 'youtube')).toBeNull();
+    expect(restrictToSite(byId(FB), 'web')).toBeNull();
+    expect(restrictToSite(byId(vid(2)), 'facebook')).toBeNull();
+    expect(restrictToSite(byId(FB), 'facebook')).not.toBeNull();
+    expect(restrictToSite({ type: 'page-stats', stats: { allowed: 1, hidden: 0, pending: 0, url: '' } }, 'web')).not.toBeNull();
   });
 });

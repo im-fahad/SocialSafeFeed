@@ -16,12 +16,13 @@ import type {
   VideoMetadata,
   VideoRecord,
 } from './types';
+import { facebookThumbnailUrl, isFacebookHost } from './utils/facebook';
+import { isItemId, platformOfId, type Platform } from './utils/platform';
 import { cleanText } from './utils/text';
-import { isVideoId } from './utils/youtube';
 
 // ---------------------------------------------------------------- requests to the service worker
 
-/** Sent by content scripts on youtube.com. */
+/** Sent by content scripts (YouTube, Facebook, and websites the user chose to filter). */
 export type ContentRequest =
   | { type: 'classify-batch'; rulesVersion: string; items: VideoMetadata[] }
   | {
@@ -104,7 +105,7 @@ const ADMIN_TYPES = new Set<AdminRequest['type']>([
   'set-api-key',
   'clear-api-key',
 ]);
-const SOURCES: readonly MetadataSource[] = ['feed', 'watch', 'shorts-player'];
+const SOURCES: readonly MetadataSource[] = ['feed', 'watch', 'shorts-player', 'facebook-feed', 'facebook-player', 'embed'];
 const DECISIONS: readonly FinalDecision[] = ['ALLOWED', 'BLOCKED', 'UNKNOWN', 'ERROR'];
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -125,11 +126,14 @@ function rulesVersion(v: unknown): string {
 }
 
 export function sanitizeVideoMetadata(raw: unknown): VideoMetadata | null {
-  if (!isRecord(raw) || !isVideoId(raw['videoId'])) return null;
+  if (!isRecord(raw) || !isItemId(raw['videoId'])) return null;
+  const videoId = raw['videoId'];
   const channel = isRecord(raw['channel']) ? raw['channel'] : {};
   const source = SOURCES.includes(raw['source'] as MetadataSource) ? (raw['source'] as MetadataSource) : 'feed';
+  // Only Facebook items carry a thumbnail address, and only one on Facebook's image CDN.
+  const thumbnailUrl = platformOfId(videoId) === 'facebook' ? facebookThumbnailUrl(raw['thumbnailUrl']) : null;
   return {
-    videoId: raw['videoId'],
+    videoId,
     title: cleanText(raw['title'], LIMITS.titleMax),
     channel: {
       name: cleanText(channel['name'], LIMITS.channelNameMax),
@@ -140,6 +144,7 @@ export function sanitizeVideoMetadata(raw: unknown): VideoMetadata | null {
     extraText: cleanText(raw['extraText'], LIMITS.extraTextMax),
     isShort: raw['isShort'] === true,
     source,
+    ...(thumbnailUrl ? { thumbnailUrl } : {}),
   };
 }
 
@@ -166,7 +171,7 @@ function validateContentRequest(r: Record<string, unknown>): ContentRequest | nu
       return { type: 'classify-batch', rulesVersion: rulesVersion(r['rulesVersion']), items };
     }
     case 'classify-by-id': {
-      if (!isVideoId(r['videoId'])) return null;
+      if (!isItemId(r['videoId'])) return null;
       const source = SOURCES.includes(r['source'] as MetadataSource) ? (r['source'] as MetadataSource) : 'watch';
       const fallback = r['fallback'] === null || r['fallback'] === undefined ? null : sanitizeVideoMetadata(r['fallback']);
       return {
@@ -235,15 +240,54 @@ export interface SenderInfo {
   frameId?: number | undefined;
 }
 
+/** The kind of page a content script runs on; it decides which videos it may ask about. */
+export type ContentSite = 'youtube' | 'facebook' | 'web';
+
+/**
+ * Which of this extension's content scripts sent a message: one in the top frame of an https
+ * tab. Our scripts only run on YouTube, on Facebook once the user turns it on, and on the
+ * websites the user added, so any other https page is a user-chosen website ("web").
+ */
+export function contentSenderSite(sender: SenderInfo, extensionId: string): ContentSite | null {
+  if (sender.id !== extensionId || !sender.tab || typeof sender.url !== 'string') return null;
+  if (sender.frameId !== undefined && sender.frameId !== 0) return null;
+  let url: URL;
+  try {
+    url = new URL(sender.url);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:') return null;
+  if (url.hostname === 'www.youtube.com') return 'youtube';
+  if (isFacebookHost(url.hostname)) return 'facebook';
+  return 'web';
+}
+
 /** A content script of this extension, in the top frame of a www.youtube.com tab. */
 export function isYouTubeContentSender(sender: SenderInfo, extensionId: string): boolean {
-  if (sender.id !== extensionId || !sender.tab || typeof sender.url !== 'string') return false;
-  if (sender.frameId !== undefined && sender.frameId !== 0) return false;
-  try {
-    const url = new URL(sender.url);
-    return url.protocol === 'https:' && url.hostname === 'www.youtube.com';
-  } catch {
-    return false;
+  return contentSenderSite(sender, extensionId) === 'youtube';
+}
+
+const SITE_PLATFORM: Readonly<Record<ContentSite, Platform>> = {
+  youtube: 'youtube',
+  facebook: 'facebook',
+  // Other websites can only show YouTube embeds and thumbnails.
+  web: 'youtube',
+};
+
+/**
+ * Narrows a content request to what its site may ask about: YouTube pages and other websites
+ * only YouTube ids, Facebook only Facebook ids. Returns null if nothing is left.
+ */
+export function restrictToSite(request: ContentRequest, site: ContentSite): ContentRequest | null {
+  const platform = SITE_PLATFORM[site];
+  switch (request.type) {
+    case 'classify-batch':
+      return { ...request, items: request.items.filter((item) => platformOfId(item.videoId) === platform) };
+    case 'classify-by-id':
+      return platformOfId(request.videoId) === platform ? request : null;
+    case 'page-stats':
+      return request;
   }
 }
 

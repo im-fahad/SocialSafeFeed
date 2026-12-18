@@ -127,6 +127,26 @@ describe('thumbnail stage', () => {
     expect(thumb.calls).toBe(0);
   });
 
+  it('checks a Facebook item against the image its page showed', async () => {
+    const thumb = new FakeThumbnail(REVEALING_THUMB);
+    const fb = { ...SCIENCE, videoId: 'fb:2129277550987850', thumbnailUrl: 'https://scontent.xx.fbcdn.net/a.jpg' };
+    expect(await decide(engine(makeSettings(), { thumbnail: thumb }), fb)).toBe('BLOCKED');
+    expect(thumb.calls).toBe(1);
+  });
+
+  it('decides a Facebook item with no image on its text alone (nothing to check is not a failure)', async () => {
+    const thumb = new FakeThumbnail(new Error('must not be called'));
+    const out = await engine(makeSettings(), { thumbnail: thumb }).classify({ ...SCIENCE, videoId: 'fb:2129277550987850' });
+    expect(out.result.decision).toBe('ALLOWED');
+    expect(out.result.signals).not.toContain('thumbnail');
+    expect(thumb.calls).toBe(0);
+  });
+
+  it('still blocks Facebook text that is not safe, image or not', async () => {
+    const fb = makeMeta({ videoId: 'fb:2129277550987850', title: 'hot sexy dance reel' });
+    expect(await decide(engine(), fb)).toBe('BLOCKED');
+  });
+
   it('reuses cached thumbnail features', async () => {
     const thumb = new FakeThumbnail();
     const out = await engine(makeSettings(), { thumbnail: thumb }).classify(SCIENCE, { thumbnail: REVEALING_THUMB });

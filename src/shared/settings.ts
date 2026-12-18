@@ -14,6 +14,7 @@ import {
 import { channelKey, normalizeChannelId, normalizeHandle } from '../rules/channel-identity';
 import { BUILT_IN_RULES_HASH } from '../rules/fingerprint';
 import { AI_DAILY_LIMIT, ANTHROPIC_MODELS, DEFAULT_ANTHROPIC_MODEL, ENGINE_VERSION, LIMITS } from './constants';
+import { MAX_CUSTOM_SITES, normalizeSiteHost } from './sites';
 import type {
   AiMode,
   AiProviderId,
@@ -23,6 +24,7 @@ import type {
   RetentionDays,
   Settings,
   ShortsMode,
+  SiteSettings,
   Strictness,
 } from './types';
 import { fnv1a, stableStringify } from './utils/hash';
@@ -53,6 +55,7 @@ export function defaultSettings(): Settings {
       dailyLimit: AI_DAILY_LIMIT.default,
     },
     privacy: { historyRetentionDays: 7 },
+    sites: { facebook: false, custom: [] },
     cacheEpoch: 0,
   };
 }
@@ -146,6 +149,17 @@ function sanitizeKeywords(raw: unknown): KeywordRules {
   };
 }
 
+function sanitizeSites(raw: unknown): SiteSettings {
+  const r = isRecord(raw) ? raw : {};
+  const custom = new Set<string>();
+  for (const item of Array.isArray(r['custom']) ? r['custom'] : []) {
+    const host = normalizeSiteHost(item);
+    if (host) custom.add(host);
+    if (custom.size >= MAX_CUSTOM_SITES) break;
+  }
+  return { facebook: pickBool(r['facebook'], false), custom: [...custom] };
+}
+
 const SHORTS_MODES: readonly ShortsMode[] = ['block-all', 'approved-only'];
 const STRICTNESS: readonly Strictness[] = ['standard', 'strict', 'maximum'];
 const AI_PROVIDERS: readonly AiProviderId[] = ['none', 'chrome-builtin', 'anthropic'];
@@ -197,6 +211,7 @@ export function sanitizeSettings(raw: unknown): Settings {
         ? (privacy['historyRetentionDays'] as RetentionDays)
         : d.privacy.historyRetentionDays,
     },
+    sites: sanitizeSites(raw['sites']),
     cacheEpoch: typeof raw['cacheEpoch'] === 'number' && Number.isInteger(raw['cacheEpoch']) ? raw['cacheEpoch'] : 0,
   };
 }

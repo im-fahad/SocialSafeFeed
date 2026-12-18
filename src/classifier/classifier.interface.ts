@@ -85,13 +85,16 @@ export interface CategoryOutput {
   seedCategory: CategoryId | null;
 }
 
+/** The video whose thumbnail is checked: YouTube by id, Facebook by the image the page showed. */
+export type ThumbnailTarget = Pick<VideoMetadata, 'videoId' | 'thumbnailUrl'>;
+
 /** Pixel source for thumbnail analysis; the service worker implements it with fetch + OffscreenCanvas. */
 export interface ThumbnailSource {
-  load(videoId: string, signal: AbortSignal): Promise<{ data: Uint8ClampedArray; width: number; height: number }>;
+  load(target: ThumbnailTarget, signal: AbortSignal): Promise<{ data: Uint8ClampedArray; width: number; height: number }>;
 }
 
 export interface ThumbnailAnalyzer {
-  analyze(videoId: string, signal: AbortSignal): Promise<ThumbnailFeatures>;
+  analyze(target: ThumbnailTarget, signal: AbortSignal): Promise<ThumbnailFeatures>;
 }
 
 export interface AiInput {

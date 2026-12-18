@@ -3,9 +3,10 @@
  * the image is fetched without cookies, size- and type-checked, decoded off the main thread
  * with createImageBitmap, and never stored (only the derived features are kept).
  */
-import type { ThumbnailSource } from '../classifier/classifier.interface';
+import type { ThumbnailSource, ThumbnailTarget } from '../classifier/classifier.interface';
 import { LIMITS } from '../shared/constants';
 import { Semaphore } from '../shared/utils/async';
+import { facebookThumbnailUrl, isFacebookItemId } from '../shared/utils/facebook';
 import { isVideoId } from '../shared/utils/youtube';
 
 export const THUMB_WIDTH = 64;
@@ -13,21 +14,30 @@ export const THUMB_HEIGHT = 36;
 const MAX_BYTES = 2 * 1024 * 1024;
 const IMAGE_TYPES = /^image\/(jpeg|webp|png)\b/i;
 
-export function thumbnailUrl(videoId: string): string {
-  if (!isVideoId(videoId)) throw new Error('Invalid video id');
-  return `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
+/**
+ * The image to fetch: YouTube's own thumbnail for a YouTube id; for Facebook, the image the
+ * page showed, and only if it is on Facebook's image CDN.
+ */
+export function thumbnailUrl(target: ThumbnailTarget): string {
+  if (isVideoId(target.videoId)) return `https://i.ytimg.com/vi/${target.videoId}/mqdefault.jpg`;
+  if (isFacebookItemId(target.videoId)) {
+    const url = facebookThumbnailUrl(target.thumbnailUrl);
+    if (url) return url;
+    throw new Error('No thumbnail address for this Facebook video');
+  }
+  throw new Error('Invalid video id');
 }
 
 export class FetchThumbnailSource implements ThumbnailSource {
   private readonly gate = new Semaphore(LIMITS.thumbnailConcurrency);
 
-  load(videoId: string, signal: AbortSignal): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
-    return this.gate.run(() => this.loadNow(videoId, signal));
+  load(target: ThumbnailTarget, signal: AbortSignal): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
+    return this.gate.run(() => this.loadNow(target, signal));
   }
 
-  private async loadNow(videoId: string, signal: AbortSignal): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
+  private async loadNow(target: ThumbnailTarget, signal: AbortSignal): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
     signal.throwIfAborted();
-    const response = await fetch(thumbnailUrl(videoId), {
+    const response = await fetch(thumbnailUrl(target), {
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
       cache: 'force-cache',

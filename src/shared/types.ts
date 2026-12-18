@@ -22,18 +22,29 @@ export interface ChannelRef {
   id: string | null;
 }
 
-export type MetadataSource = 'feed' | 'watch' | 'shorts-player';
+/**
+ * Where the metadata was read: YouTube feeds, watch page and Shorts player; Facebook feeds and
+ * player; a YouTube video embedded on another website.
+ */
+export type MetadataSource = 'feed' | 'watch' | 'shorts-player' | 'facebook-feed' | 'facebook-player' | 'embed';
 
 /** What the content script extracts for one video. All strings are untrusted page data. */
 export interface VideoMetadata {
+  /** An 11-character YouTube id, or "fb:<digits>" for Facebook. */
   videoId: string;
   title: string;
   channel: ChannelRef;
   description: string;
   /** Accessibility labels etc. Used only when the title is missing. */
   extraText: string;
+  /** Short-form video: a YouTube Short or a Facebook reel. */
   isShort: boolean;
   source: MetadataSource;
+  /**
+   * Facebook only: the thumbnail the page shows (an https *.fbcdn.net address). YouTube
+   * thumbnails are fetched by id instead.
+   */
+  thumbnailUrl?: string;
 }
 
 export type ReasonCode =
@@ -136,6 +147,13 @@ export interface AiSettings {
   dailyLimit: number;
 }
 
+export interface SiteSettings {
+  /** Filter Facebook Reels and videos (needs the optional Facebook host permission). */
+  facebook: boolean;
+  /** Other websites, as bare hostnames, where videos are hidden unless approved. */
+  custom: string[];
+}
+
 export interface Settings {
   schemaVersion: 1;
   enabled: boolean;
@@ -149,6 +167,8 @@ export interface Settings {
   keywords: KeywordRules;
   ai: AiSettings;
   privacy: { historyRetentionDays: RetentionDays };
+  /** Sites other than YouTube. Not part of the rules fingerprint: it never changes a decision. */
+  sites: SiteSettings;
   /** Bumped to force every cached decision to be recomputed. */
   cacheEpoch: number;
 }

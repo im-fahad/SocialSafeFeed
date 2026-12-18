@@ -251,3 +251,35 @@ describe('classifyById (watch page / Shorts player)', () => {
     expect(out.decision.reasonCode).toBe('shorts-disabled');
   });
 });
+
+describe('classifyById for Facebook', () => {
+  const FB = 'fb:2129277550987850';
+  const reel = (title: string): VideoMetadata => ({ ...science(1, title), videoId: FB, isShort: true, source: 'facebook-player' });
+
+  it('classifies what the page shows, without any lookup', async () => {
+    const h = harness();
+    const out = await h.service.classifyById({ videoId: FB, isShort: true, source: 'facebook-player', fallback: reel('How black holes work - astrophysics explained') });
+    expect(out.decision).toMatchObject({ videoId: FB, decision: 'ALLOWED' });
+    expect(h.fetchMetadata.calls).toBe(0);
+  });
+
+  it('re-checks when the page shows different text for the same reel', async () => {
+    const h = harness();
+    const req = { videoId: FB, isShort: true, source: 'facebook-player' as const };
+    expect((await h.service.classifyById({ ...req, fallback: reel('Episode 12') })).decision.decision).toBe('UNKNOWN');
+    expect((await h.service.classifyById({ ...req, fallback: reel('How black holes work - astrophysics explained') })).decision.decision).toBe('ALLOWED');
+  });
+
+  it('hides a reel the page says nothing about', async () => {
+    const h = harness();
+    const out = await h.service.classifyById({ videoId: FB, isShort: true, source: 'facebook-player', fallback: null });
+    expect(out.decision).toMatchObject({ decision: 'UNKNOWN', reasonCode: 'metadata-missing' });
+    expect(h.fetchMetadata.calls).toBe(0);
+  });
+
+  it('applies "block all Shorts" to reels too', async () => {
+    const h = harness(makeSettings((s) => (s.shortsMode = 'block-all')));
+    const out = await h.service.classifyById({ videoId: FB, isShort: true, source: 'facebook-player', fallback: reel('How black holes work - astrophysics explained') });
+    expect(out.decision.reasonCode).toBe('shorts-disabled');
+  });
+});

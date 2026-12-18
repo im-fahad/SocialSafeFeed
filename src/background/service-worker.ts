@@ -6,9 +6,10 @@ import { ClassificationEngine } from '../classifier/classification-engine';
 import { PixelThumbnailAnalyzer } from '../classifier/thumbnail-classifier';
 import { TIMEOUTS } from '../shared/constants';
 import {
+  contentSenderSite,
   isContentRequest,
   isExtensionPageSender,
-  isYouTubeContentSender,
+  restrictToSite,
   validateRuntimeRequest,
   type AdminRequest,
   type AiStatus,
@@ -16,6 +17,7 @@ import {
   type ContentRequest,
   type Envelope,
   type ResponseMap,
+  type RuntimeRequest,
 } from '../shared/messages';
 import { errorMessage, withTimeout } from '../shared/utils/async';
 import { IdbClassificationStore } from '../storage/classification-storage';
@@ -158,21 +160,28 @@ async function handleAdmin(request: AdminRequest): Promise<AnyResponse> {
   }
 }
 
-chrome.runtime.onMessage.addListener((raw: unknown, sender, sendResponse: (response: Envelope<AnyResponse>) => void) => {
-  const request = validateRuntimeRequest(raw);
-  if (!request) return false;
-
+/**
+ * Content scripts may only ask about their own site's videos (see restrictToSite); extension
+ * pages may send admin requests. Everything else is refused.
+ */
+function authorize(request: RuntimeRequest, sender: chrome.runtime.MessageSender): RuntimeRequest | null {
   const extensionId = chrome.runtime.id;
-  const content = isContentRequest(request);
-  const permitted = content
-    ? isYouTubeContentSender(sender, extensionId)
-    : isExtensionPageSender(sender, extensionId, chrome.runtime.getURL(''));
-  if (!permitted) {
+  if (!isContentRequest(request)) return isExtensionPageSender(sender, extensionId, chrome.runtime.getURL('')) ? request : null;
+  const site = contentSenderSite(sender, extensionId);
+  return site ? restrictToSite(request, site) : null;
+}
+
+chrome.runtime.onMessage.addListener((raw: unknown, sender, sendResponse: (response: Envelope<AnyResponse>) => void) => {
+  const validated = validateRuntimeRequest(raw);
+  if (!validated) return false;
+
+  const request = authorize(validated, sender);
+  if (!request) {
     sendResponse({ ok: false, error: 'This request is not allowed from here.' });
     return false;
   }
 
-  const work = content ? handleContent(request, sender.tab?.id) : handleAdmin(request);
+  const work = isContentRequest(request) ? handleContent(request, sender.tab?.id) : handleAdmin(request);
   work.then(
     (data) => sendResponse({ ok: true, data }),
     (error: unknown) => sendResponse({ ok: false, error: errorMessage(error) }),
