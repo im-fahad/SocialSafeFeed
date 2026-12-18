@@ -12,6 +12,7 @@ import { defaultSettings, rulesFingerprint } from '../shared/settings';
 import type { Settings } from '../shared/types';
 import { loadSettings, onSettingsChanged } from '../storage/settings-storage';
 import { OFF_ATTR, SHORTS_ATTR, buildContentCss } from './css';
+import { EmptyFeedNotice } from './empty-notice';
 import { FeedFilter } from './feed-filter';
 import { extensionAlive, notify, request } from './messaging';
 import { Overlay } from './overlay';
@@ -38,6 +39,7 @@ function main(): void {
     style.textContent = buildContentCss();
     (document.querySelector('head') ?? root).append(style);
     overlay.showOrphan();
+    emptyNotice.configure(false);
   };
 
   let batchTimeoutMs: number = TIMEOUTS.batchMs;
@@ -50,8 +52,14 @@ function main(): void {
       statsTimer = setTimeout(() => {
         statsTimer = null;
         notify({ type: 'page-stats', stats: filter.pageStats() });
+        emptyNotice.check();
       }, CONTENT_TIMING.pageStatsDebounceMs);
     },
+  });
+
+  const emptyNotice = new EmptyFeedNotice({
+    getStats: () => filter.pageStats(true),
+    openSettings: () => notify({ type: 'open-settings' }),
   });
 
   const guard = new WatchGuard({
@@ -70,9 +78,14 @@ function main(): void {
 
   const observer = new YouTubeObserver(filter, {
     onWatchVideoChanged: () => guard.watchVideoChanged(),
-    onNavigate: (phase) => (phase === 'start' ? guard.navigationStarted() : guard.check()),
+    onNavigate: (phase) => {
+      if (phase === 'start') guard.navigationStarted();
+      else guard.check();
+      emptyNotice.check();
+    },
     onTick: () => {
       if (!orphaned && !extensionAlive()) goOrphan();
+      emptyNotice.check();
     },
   });
 
@@ -89,6 +102,7 @@ function main(): void {
     batchTimeoutMs = next.ai.provider === 'none' ? TIMEOUTS.batchMs : BATCH_TIMEOUT_WITH_AI_MS;
     filter.configure({ enabled: next.enabled, rulesVersion: nextVersion, batchTimeoutMs });
     guard.configure({ enabled: next.enabled, rulesChanged });
+    emptyNotice.configure(next.enabled && !orphaned);
     if (rulesChanged || enabledChanged) observer.requestFullScan();
   };
 

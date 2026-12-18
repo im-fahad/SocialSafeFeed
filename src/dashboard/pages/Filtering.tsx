@@ -7,7 +7,7 @@ import { errorMessage } from '../../shared/utils/async';
 import { Notice, Segmented, ToggleRow } from '../../ui/components';
 import { PageHeader, Section, type PageProps } from './shared';
 
-const STRICTNESS_OPTIONS = [
+export const STRICTNESS_OPTIONS = [
   { value: 'standard', label: msg('Standard') },
   { value: 'strict', label: msg('Strict') },
   { value: 'maximum', label: msg('Maximum') },
@@ -19,12 +19,12 @@ const STRICTNESS_HELP: Readonly<Record<Strictness, string>> = {
   maximum: msg('Shows only videos that match very clearly; the smallest hint of unsuitable content hides a video.'),
 };
 
-const SHORTS_OPTIONS = [
+export const SHORTS_OPTIONS = [
   { value: 'approved-only', label: msg('Approved only') },
   { value: 'block-all', label: msg('Block all') },
 ] as const satisfies readonly { value: ShortsMode; label: string }[];
 
-const RESTRICTED_OPTIONS = [
+export const RESTRICTED_OPTIONS = [
   { value: 'strict', label: msg('Strict') },
   { value: 'moderate', label: msg('Moderate') },
   { value: 'off', label: msg('Off') },

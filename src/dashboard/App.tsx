@@ -14,6 +14,7 @@ import { Keywords } from './pages/Keywords';
 import { Overview } from './pages/Overview';
 import { Privacy } from './pages/Privacy';
 import { Protection } from './pages/Protection';
+import { Setup } from './pages/Setup';
 import { ShowOnce } from './pages/ShowOnce';
 import { Websites } from './pages/Websites';
 import type { PageProps } from './pages/shared';
@@ -68,8 +69,11 @@ function LanguagePicker({
   );
 }
 
-/** Pages reached only from a link, not the sidebar. "show-once" opens without the PIN gate: it asks for the PIN itself. */
-const HIDDEN_ROUTES = ['show-once'] as const;
+/**
+ * Pages reached only from a link, not the sidebar. "setup" is behind the PIN like the others;
+ * "show-once" opens without the PIN gate: it asks for the PIN itself.
+ */
+const HIDDEN_ROUTES = ['setup', 'show-once'] as const;
 
 type RouteId = (typeof ROUTES)[number]['id'] | (typeof HIDDEN_ROUTES)[number];
 
@@ -122,6 +126,8 @@ function Page({ route, props }: { route: Route; props: PageProps }): JSX.Element
       return <Protection settings={props.settings} />;
     case 'privacy':
       return <Privacy {...props} />;
+    case 'setup':
+      return <Setup {...props} />;
     case 'show-once':
       return <ShowOnce query={route.query} />;
   }
@@ -137,7 +143,8 @@ export function App(): JSX.Element {
   const lang = settings ? applyLanguage(settings.uiLanguage, document) : null;
 
   useEffect(() => {
-    if (route.id !== 'show-once') document.title = `${t(current.label)} · YouTube Safe Feed`;
+    if (route.id === 'show-once') return;
+    document.title = `${route.id === 'setup' ? t('Quick setup') : t(current.label)} · YouTube Safe Feed`;
   }, [current.label, route.id, lang]);
 
   // Wait for the settings (for the language) unless they failed to load.

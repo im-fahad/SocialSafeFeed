@@ -156,6 +156,18 @@ describe('Facebook and website content scripts', () => {
     expect(restrictToSite(byId(FB), 'facebook')).not.toBeNull();
     expect(restrictToSite({ type: 'page-stats', stats: { allowed: 1, hidden: 0, pending: 0, url: '' } }, 'web')).not.toBeNull();
   });
+
+  it('lets only the YouTube script ask to open the settings, and never choose the page', () => {
+    const open = validateRuntimeRequest({ type: 'open-settings', route: 'privacy', url: 'https://example.com' });
+    expect(open).toEqual({ type: 'open-settings' });
+    if (open?.type !== 'open-settings') throw new Error('expected a request');
+    // Routed as a content-script request, not refused as an admin one.
+    expect(isContentRequest(open)).toBe(true);
+    expect(isAdminRequest(open)).toBe(false);
+    expect(restrictToSite(open, 'youtube')).toEqual(open);
+    expect(restrictToSite(open, 'facebook')).toBeNull();
+    expect(restrictToSite(open, 'web')).toBeNull();
+  });
 });
 
 describe('show once messages', () => {

@@ -315,5 +315,13 @@ describe('FeedFilter: rules and recycling', () => {
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(filter.pageStats()).toMatchObject({ allowed: 1, hidden: 2, pending: 0 });
+
+    // YouTube keeps the previous page in the DOM, marked hidden, after in-app navigation.
+    const background = document.createElement('div');
+    background.hidden = true;
+    document.body.append(background);
+    background.append(a);
+    expect(filter.pageStats()).toMatchObject({ allowed: 1, hidden: 2 });
+    expect(filter.pageStats(true)).toMatchObject({ allowed: 0, hidden: 2 });
   });
 });

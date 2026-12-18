@@ -10,7 +10,7 @@ import { CategoryBars } from '../charts/CategoryBars';
 import { DailyChart } from '../charts/DailyChart';
 import { PageHeader, Section, type PageProps } from './shared';
 
-export function Overview({ settings, navigate }: PageProps): JSX.Element {
+export function Overview({ settings, update, navigate }: PageProps): JSX.Element {
   const stats = useStats();
   const now = useNow();
   const [recent, setRecent] = useState<VideoRecord[] | null>(null);
@@ -45,7 +45,32 @@ export function Overview({ settings, navigate }: PageProps): JSX.Element {
             ? t('Only videos that match your approved categories and pass every safety check are shown.')
             : t('Filtering is off. YouTube is not being filtered right now.')
         }
+        actions={
+          settings.setupDone ? (
+            <button type="button" className="btn" onClick={() => navigate('setup')}>
+              {t('Quick setup')}
+            </button>
+          ) : null
+        }
       />
+
+      {settings.setupDone ? null : (
+        <div className="setup-prompt">
+          <Section
+          title={t('Quick setup')}
+          description={t('Choose who uses this browser and add channel packs in three short steps. Nothing is saved until you apply.')}
+        >
+          <div className="button-row">
+            <button type="button" className="btn primary" onClick={() => navigate('setup')}>
+              {t('Start setup')}
+            </button>
+            <button type="button" className="btn" onClick={() => void update((s) => ({ ...s, setupDone: true }))}>
+              {t('Not now')}
+            </button>
+          </div>
+          </Section>
+        </div>
+      )}
 
       <div className="kpi-row">
         <StatTile label={t('Videos scanned')} value={stats.total} note={t('Since {date}', { date: since })} />

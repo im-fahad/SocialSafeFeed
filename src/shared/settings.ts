@@ -62,6 +62,7 @@ export function defaultSettings(): Settings {
     privacy: { historyRetentionDays: 7 },
     sites: { facebook: false, custom: [] },
     cacheEpoch: 0,
+    setupDone: false,
   };
 }
 
@@ -223,6 +224,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     },
     sites: sanitizeSites(raw['sites']),
     cacheEpoch: typeof raw['cacheEpoch'] === 'number' && Number.isInteger(raw['cacheEpoch']) ? raw['cacheEpoch'] : 0,
+    setupDone: pickBool(raw['setupDone'], false),
   };
 }
 

@@ -478,6 +478,114 @@ body {
   margin-top: auto;
 }
 
+/* ---------------------------------------------------------------- setup wizard */
+
+.setup-prompt {
+  margin-bottom: 16px;
+}
+
+.wizard-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.wizard-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wizard-steps li[aria-current='step'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.wizard-step-number {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--hairline);
+  font-size: 12px;
+}
+
+.wizard-steps li[aria-current='step'] .wizard-step-number,
+.wizard-steps li.done .wizard-step-number {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+
+.choices {
+  border: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.choice:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--hairline));
+}
+
+.choice.selected {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.choice input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+  flex: none;
+}
+
+.choice-text {
+  display: grid;
+  gap: 2px;
+}
+
+.choice-title {
+  font-weight: 600;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(140px, max-content) minmax(0, 1fr);
+  gap: 8px 20px;
+  margin: 0 0 12px;
+}
+
+.summary dt {
+  color: var(--ink-2);
+}
+
+.summary dd {
+  margin: 0;
+}
+
+.wizard-nav {
+  justify-content: flex-end;
+}
+
 /* ---------------------------------------------------------------- consent */
 
 .consent {

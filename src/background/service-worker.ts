@@ -78,7 +78,7 @@ chrome.runtime.onInstalled.addListener((details) => {
   void ensureSettings(area).then((settings) => {
     applyRestrictedMode(settings);
     syncSiteScripts(true);
-    if (details.reason === 'install') void chrome.runtime.openOptionsPage();
+    if (details.reason === 'install') void chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html#setup') });
   });
 });
 
@@ -129,6 +129,13 @@ async function handleContent(request: ContentRequest, tabId: number | undefined)
       const query = new URLSearchParams({ v: request.videoId, short: request.isShort ? '1' : '0' });
       if (tabId !== undefined) query.set('tab', String(tabId));
       await chrome.tabs.create({ url: chrome.runtime.getURL(`dashboard.html#show-once?${query.toString()}`), ...(tabId !== undefined ? { openerTabId: tabId } : {}) });
+      return null;
+    }
+    case 'open-settings': {
+      // The route is chosen here, never by the page: the setup wizard until it is done, then categories.
+      const settings = await loadSettings(area);
+      const route = settings.setupDone ? 'categories' : 'setup';
+      await chrome.tabs.create({ url: chrome.runtime.getURL(`dashboard.html#${route}`), ...(tabId !== undefined ? { openerTabId: tabId } : {}) });
       return null;
     }
   }

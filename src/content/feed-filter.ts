@@ -370,9 +370,14 @@ export class FeedFilter {
 
   // ------------------------------------------------------------ stats
 
-  pageStats(): PageStats {
+  /**
+   * Counts of the items on the page. With `activeOnly`, items inside a container YouTube has
+   * marked `hidden` (the pages it keeps in the background after in-app navigation) are skipped.
+   */
+  pageStats(activeOnly = false): PageStats {
     const stats: PageStats = { allowed: 0, hidden: 0, pending: 0, url: this.doc.location.href };
     for (const el of this.doc.querySelectorAll(`[${STATE_ATTR}]`)) {
+      if (activeOnly && el.closest('[hidden]')) continue;
       const state = getState(el);
       if (state === 'allowed') stats.allowed++;
       else if (state === 'pending') stats.pending++;

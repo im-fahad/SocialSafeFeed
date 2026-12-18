@@ -36,7 +36,9 @@ export type ContentRequest =
     }
   | { type: 'page-stats'; stats: PageStats }
   /** The user pressed "Show once" on a blocked video: open the parent's confirmation page. */
-  | { type: 'request-show-once'; videoId: string; isShort: boolean };
+  | { type: 'request-show-once'; videoId: string; isShort: boolean }
+  /** The user pressed "Open settings" on the empty-page notice. The service worker picks the page. */
+  | { type: 'open-settings' };
 
 /** Sent only by the extension's own pages (popup, dashboard). */
 export type AdminRequest =
@@ -83,6 +85,7 @@ export interface ResponseMap {
   'set-api-key': null;
   'clear-api-key': null;
   'request-show-once': null;
+  'open-settings': null;
   'get-record': VideoRecord | null;
   'grant-show-once': { ok: boolean; message: string };
 }
@@ -104,19 +107,28 @@ export function parseTabRequest(raw: unknown): TabRequest | null {
 
 // ---------------------------------------------------------------- validation
 
-const CONTENT_TYPES = new Set<ContentRequest['type']>(['classify-batch', 'classify-by-id', 'page-stats', 'request-show-once']);
-const ADMIN_TYPES = new Set<AdminRequest['type']>([
-  'get-history',
-  'clear-history',
-  'reset-stats',
-  'clear-all-data',
-  'ai-status',
-  'ai-test',
-  'set-api-key',
-  'clear-api-key',
-  'get-record',
-  'grant-show-once',
-]);
+// Records rather than lists, so the compiler reports a request type that is missing here.
+const CONTENT_TYPE_TABLE: Readonly<Record<ContentRequest['type'], true>> = {
+  'classify-batch': true,
+  'classify-by-id': true,
+  'page-stats': true,
+  'request-show-once': true,
+  'open-settings': true,
+};
+const ADMIN_TYPE_TABLE: Readonly<Record<AdminRequest['type'], true>> = {
+  'get-history': true,
+  'clear-history': true,
+  'reset-stats': true,
+  'clear-all-data': true,
+  'ai-status': true,
+  'ai-test': true,
+  'set-api-key': true,
+  'clear-api-key': true,
+  'get-record': true,
+  'grant-show-once': true,
+};
+const CONTENT_TYPES: ReadonlySet<string> = new Set(Object.keys(CONTENT_TYPE_TABLE));
+const ADMIN_TYPES: ReadonlySet<string> = new Set(Object.keys(ADMIN_TYPE_TABLE));
 const SOURCES: readonly MetadataSource[] = ['feed', 'watch', 'shorts-player', 'facebook-feed', 'facebook-player', 'embed'];
 const DECISIONS: readonly FinalDecision[] = ['ALLOWED', 'BLOCKED', 'UNKNOWN', 'ERROR'];
 
@@ -205,6 +217,8 @@ function validateContentRequest(r: Record<string, unknown>): ContentRequest | nu
     }
     case 'request-show-once':
       return isItemId(r['videoId']) ? { type: 'request-show-once', videoId: r['videoId'], isShort: r['isShort'] === true } : null;
+    case 'open-settings':
+      return { type: 'open-settings' };
     default:
       return null;
   }
@@ -245,11 +259,11 @@ export function validateRuntimeRequest(raw: unknown): RuntimeRequest | null {
 }
 
 export function isContentRequest(req: RuntimeRequest): req is ContentRequest {
-  return CONTENT_TYPES.has(req.type as ContentRequest['type']);
+  return CONTENT_TYPES.has(req.type);
 }
 
 export function isAdminRequest(req: RuntimeRequest): req is AdminRequest {
-  return ADMIN_TYPES.has(req.type as AdminRequest['type']);
+  return ADMIN_TYPES.has(req.type);
 }
 
 // ---------------------------------------------------------------- sender checks
@@ -311,6 +325,9 @@ export function restrictToSite(request: ContentRequest, site: ContentSite): Cont
       return platformOfId(request.videoId) === platform ? request : null;
     case 'page-stats':
       return request;
+    case 'open-settings':
+      // Only the YouTube content script shows the empty-page notice.
+      return site === 'youtube' ? request : null;
   }
 }
 

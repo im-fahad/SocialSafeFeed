@@ -41,7 +41,7 @@ npm run build
 1. Open `chrome://extensions`.
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and choose the `dist/` folder.
-4. The settings page opens. Pick your categories, then reload any open YouTube tabs.
+4. The setup wizard opens. Choose who uses this browser and which channel packs to add, then reload any open YouTube tabs. See [Quick setup](#quick-setup).
 
 `npm run package` runs every check and writes `release/youtube-safe-feed-<version>.zip`. You can upload that file to the Chrome Web Store, or keep it as a backup.
 
@@ -62,7 +62,7 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 
 | Page              | What it does                                                                                                                                                            |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview          | Totals, items hidden today, the last 7 days (chart and table), category distribution, recent activity                                                                   |
+| Overview          | Totals, items hidden today, the last 7 days (chart and table), category distribution, recent activity. Also opens [Quick setup](#quick-setup)                           |
 | Categories        | 27 categories in seven sections, with "Approve all" and "Turn all off" per section, plus extra words per category. See [Categories](#categories)                     |
 | Approved channels | Channels that count towards a chosen category, plus ready-made channel packs. **Approval never skips the safety checks**. See [Channel packs](#channel-packs)          |
 | Blocked channels  | Channels that are always hidden                                                                                                                                         |
@@ -74,6 +74,41 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 | Privacy & AI      | History retention, export and import settings, delete data, optional AI review                                                                                          |
 
 **Shorts:** the choices are "Allow approved Shorts only" (the default) or "Block all Shorts". Shorts go through the same checks as ordinary videos. In the Shorts player, a Short that is not approved is skipped: the extension presses YouTube's "Next video" button for you, and the skipped Short is never shown. If 20 Shorts in a row are not approved, or the next Short cannot be reached, it stops and shows a message instead.
+
+## Quick setup
+
+The setup wizard opens when the extension is installed. Run it again from the Overview page with **Quick setup**. Until it is finished or dismissed, the Overview page offers it at the top. Like every settings page, it needs the parent PIN when one is set.
+
+1. **Who uses this browser?** Pick a profile:
+
+   | Profile             | Categories                                                                                         | Strictness | Shorts        | Restricted Mode | Suggested packs                         |
+   | ------------------- | -------------------------------------------------------------------------------------------------- | ---------- | ------------- | --------------- | --------------------------------------- |
+   | Young child (under 8) | Kids, Cartoons, Education, Science, Nature                                                       | Maximum    | Block all     | Strict          | Young children                          |
+   | Child (8–12)        | Kids, Cartoons, Animation, Education, Science, Technology, Programming, History, Nature, Documentaries, Sports, Arts & crafts, Cooking | Strict | Block all | Strict | Science & curiosity, Nature & documentaries |
+   | Teenager (13–17)    | Learning, News, Documentaries, Sports, Fitness, Health, Nature, Travel, Cooking, Arts & crafts, Cars, Animation | Strict | Approved only | Strict   | Science & curiosity, Programming, Nature & documentaries |
+   | Adult, halal focus  | Islamic, Learning, News, Documentaries, Nature, Travel, Cooking, Health, Fitness, Sports, Home & garden, Cars, Arts & crafts | Strict | Approved only | Moderate | Islamic learning, Science & curiosity, Nature & documentaries |
+
+   In the table, "Learning" means all six Learning categories: Education, Science, Technology, Programming, History, and Business & finance.
+
+   For the first three profiles you can also **include Islamic learning**, which adds the Islamic category and the Islamic learning pack. When the interface is in Bangla, Bangla learning is suggested too, and Bangla news for the adult profile.
+2. **Channel packs.** The suggested packs are ticked. Tick or untick any of them. See [Channel packs](#channel-packs).
+3. **Review.** The wizard lists the categories that will be shown, the strictness, Shorts mode, Restricted Mode and the new approved channels. Nothing is saved until you press **Apply**.
+
+What a profile changes and keeps:
+
+- **Every profile turns on** the music and dance filters and the thumbnail check, and turns filtering on. No profile turns on Music, Movies & TV, Comedy, Gaming, Vlogs & pop culture or Fashion & beauty; turn those on yourself if you want them.
+- **Categories not in the profile are turned off.**
+- **Kept as they are:** blocked channels, channels you approved before, keyword rules, websites, the PIN, AI settings and history.
+- After applying, the wizard suggests setting a parent PIN if there is none.
+
+### When a page is empty
+
+When every video on a YouTube page was hidden, the page could look broken. After the page settles, a small notice at the bottom says why: "Nothing to show here yet". It has two buttons:
+
+- **Open settings** opens the setup wizard until setup is done, and the Categories page after that. The PIN still applies.
+- **Dismiss** hides the notice on that page.
+
+The notice appears only when nothing is shown, nothing is still being checked, and at least 6 videos were hidden. It is not shown on the watch page or in the Shorts player, which have their own messages.
 
 ## YouTube Restricted Mode
 
@@ -338,6 +373,7 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 - The parent PIN: format rules, hashing, wrong-guess waits, auto-lock, and failing closed when storage cannot be read.
 - Show once: which decisions qualify, grant expiry, and the Chrome policy files.
 - The Restricted Mode header rule and setting.
+- Setup profiles: known categories and packs only, no entertainment or music categories, every safety filter on after applying, the Islamic option, Bangla suggestions, and nothing else changed.
 - Channel packs: well-formed handles and ids, no duplicates, adding (tags, categories, blocked channels, existing approvals, the list limit), removing, and stored pack tags. A pack channel's unsafe video is still hidden, and a look-alike channel is not approved.
 - Translations: every interface string in the source has a Bangla entry with the same placeholders, there are no leftover entries, and language choice, Bengali digits and reason summaries work.
 - Manifest permissions.
@@ -358,6 +394,7 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 - The watch-page guard, including the Show once button and re-checking after a grant.
 - Facebook: finding and reading tiles, reels and feed posts; the stylesheet; tiles that Facebook reuses; which video the player check is tied to; skipping reels.
 - Other websites: recognising YouTube embeds and placeholders, hiding everything else, and finding the page an embed sits in.
+- The empty-page notice: it waits for the page to settle, leaves the watch page and Shorts player alone, goes away when a video is shown, and stays dismissed on that page.
 
 `tests/unit` also covers which site scripts are registered for which settings and permissions.
 
@@ -374,11 +411,11 @@ To confirm that the tests protect the safety rules, six deliberate breaks were i
 
 ```
 src/
-  rules/        categories (terms, known channels, exclusions), Bangla terms (bangla.ts), channel packs (channel-packs.ts), built-in blocked terms
+  rules/        categories (terms, known channels, exclusions), Bangla terms (bangla.ts), channel packs (channel-packs.ts), setup profiles (presets.ts), built-in blocked terms
   i18n/         interface language: t() and msg(), and the Bangla dictionary (bn.ts)
   classifier/   keyword, risk, category, thumbnail and AI classifiers; policy.ts (the decision rules); the engine
   background/   service worker: message handling, caching, statistics, oEmbed, thumbnails, AI setup
-  content/      content script: stylesheet, selectors, metadata extraction, feed filter, watch guard, observer
+  content/      content script: stylesheet, selectors, metadata extraction, feed filter, watch guard, observer, empty-page notice
     facebook/   Facebook: selectors, tile reading, stylesheet, observer, player check
     web/        websites you add: YouTube embed detection, stylesheet
     embed/      inside a YouTube embed on a website you add: hides end screens, holds autoplay

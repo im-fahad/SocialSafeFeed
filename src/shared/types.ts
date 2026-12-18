@@ -183,6 +183,8 @@ export interface Settings {
   sites: SiteSettings;
   /** Bumped to force every cached decision to be recomputed. */
   cacheEpoch: number;
+  /** The setup wizard was finished or dismissed. Interface only. */
+  setupDone: boolean;
 }
 
 // ---------------------------------------------------------------- stats & history
