@@ -120,7 +120,19 @@ export const WATCH_GUARDED_SELECTORS = [
   'ytd-watch-flexy #below ytd-comments',
   'ytd-watch-flexy #description',
   'ytd-shorts ytd-reel-video-renderer',
+  'ytd-shorts .reel-video-in-sequence-new',
 ] as const;
+
+/**
+ * Shorts player (2026 layout): one slot per Short in the scroller. YouTube moves the single
+ * ytd-reel-video-renderer into the active slot; the other slots show thumbnails of Shorts that
+ * have not been checked yet, so they stay hidden.
+ */
+export const SHORTS_SLOT_SELECTOR = 'ytd-shorts .reel-video-in-sequence-new';
+export const SHORTS_ACTIVE_MARKER = 'ytd-reel-video-renderer';
+
+/** YouTube's own "Next video" button in the Shorts player. */
+export const SHORTS_NEXT_BUTTON_SELECTOR = 'ytd-shorts #navigation-button-down button';
 
 /** Shorts entry points hidden when Shorts are blocked entirely. */
 export const SHORTS_SELECTORS = [

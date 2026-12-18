@@ -14,7 +14,9 @@ import {
   ITEM_TAGS,
   PLAYER_SUGGESTION_SELECTORS,
   SHELF_SELECTORS,
+  SHORTS_ACTIVE_MARKER,
   SHORTS_SELECTORS,
+  SHORTS_SLOT_SELECTOR,
   STRICT_CONTAINERS,
   WATCH_GUARDED_SELECTORS,
 } from './selectors';
@@ -26,6 +28,7 @@ export const SHORTS_ATTR = 'data-ysf-shorts';
 export const PLAYER_ATTR = 'data-ysf-player';
 
 const ON = `html:not([${OFF_ATTR}])`;
+const GUARD_HIDE = 'visibility: hidden !important; opacity: 0 !important;';
 
 function list(selectors: readonly string[]): string {
   return selectors.join(', ');
@@ -54,8 +57,12 @@ export function buildContentCss(): string {
     `${ON} :is(${list(PLAYER_SUGGESTION_SELECTORS)}) { display: none !important; }`,
     // 8. Visual of in-player ads (audio cannot be controlled from CSS).
     `${ON} .html5-video-player.ad-showing .html5-video-container { visibility: hidden !important; }`,
-    // 9. Watch page and Shorts player: hidden until the current video is allowed.
-    `${ON}:not([${PLAYER_ATTR}="allowed"]) :is(${list(WATCH_GUARDED_SELECTORS)}) { visibility: hidden !important; }`,
+    // 9. Watch page and Shorts player: hidden until the current video is allowed. YouTube's
+    //    player sets visibility:visible on some inner elements, which would override an
+    //    inherited visibility:hidden; opacity:0 cannot be undone by a descendant.
+    `${ON}:not([${PLAYER_ATTR}="allowed"]) :is(${list(WATCH_GUARDED_SELECTORS)}) { ${GUARD_HIDE} }`,
+    // 9b. Shorts player: only the active slot can ever be shown; the others hold unchecked thumbnails.
+    `${ON} ${SHORTS_SLOT_SELECTOR}:not(:has(${SHORTS_ACTIVE_MARKER})) { ${GUARD_HIDE} }`,
     // 10. Shorts blocked entirely.
     `${ON}[${SHORTS_ATTR}="block"] :is(${list(SHORTS_SELECTORS)}) { display: none !important; }`,
   ];

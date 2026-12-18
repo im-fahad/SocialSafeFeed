@@ -66,6 +66,16 @@ describe('content CSS', () => {
     expect(css).toContain(`[${SHORTS_ATTR}="block"]`);
   });
 
+  it('keeps blocked players hidden even if YouTube sets visibility on inner elements', () => {
+    const guard = css.split('\n').find((r) => r.includes(`:not([${PLAYER_ATTR}="allowed"])`));
+    expect(guard).toMatch(/opacity:\s*0\s*!important/);
+    expect(guard).toContain('.reel-video-in-sequence-new');
+  });
+
+  it('never shows Shorts slots other than the active one', () => {
+    expect(css).toMatch(/\.reel-video-in-sequence-new:not\(:has\(ytd-reel-video-renderer\)\) \{ visibility: hidden !important; opacity: 0 !important; \}/);
+  });
+
   it('applies only while filtering is on', () => {
     const rules = css.split('}').map((r) => r.trim()).filter((r) => r && !r.startsWith('/*'));
     for (const rule of rules) expect(rule).toContain(`:not([${OFF_ATTR}])`);
