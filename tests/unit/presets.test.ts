@@ -88,7 +88,7 @@ describe('applyPreset', () => {
     const before = makeSettings((s) => {
       s.channels.blocked = [{ ...ref, key: channelKey(ref), addedAt: 1 }];
       s.keywords.blocked = ['badword'];
-      s.sites = { facebook: true, custom: [] };
+      s.sites = { facebook: true, instagram: true, tiktok: false, custom: [] };
       s.uiLanguage = 'bn';
       s.privacy.historyRetentionDays = 30;
       s.ai.dailyLimit = 77;

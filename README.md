@@ -2,7 +2,7 @@
 
 A Chrome extension (Manifest V3) that turns YouTube into a strict allowlist. It shows a video only after the extension has checked it and placed it in a category you approved. Anything it cannot classify confidently is hidden.
 
-You can also turn it on for Facebook (Watch, reels and videos in the feed) and for other websites you add. See [Facebook and other websites](#facebook-and-other-websites).
+You can also turn it on for Facebook (Watch, reels and videos in the feed), Instagram (Reels and posts), TikTok (the website, not the app) and other websites you add. See [Facebook, Instagram, TikTok and other websites](#facebook-instagram-tiktok-and-other-websites).
 
 A parent PIN locks the settings, and a parent can let one hidden video play without changing any rule. See [Parent PIN and protection](#parent-pin-and-protection).
 
@@ -72,7 +72,7 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 | Filtering         | Strictness (standard, strict, maximum); music and dance filters; thumbnail check and image model; Shorts mode; YouTube Restricted Mode; re-check all videos; reset                      |
 | Time limits       | Daily time limit, bedtime, and a daily cap on Shorts and reels, with today's usage. See [Time limits](#time-limits)                                                    |
 | Profiles          | One set of rules and time limits per child, switched with the parent PIN. See [Profiles](#profiles)                                                                     |
-| Websites          | Turn Facebook filtering on or off; add or remove other websites to filter. See [Facebook and other websites](#facebook-and-other-websites)                              |
+| Websites          | Turn Facebook, Instagram and TikTok filtering on or off; add or remove other websites to filter. See [Facebook, Instagram, TikTok and other websites](#facebook-instagram-tiktok-and-other-websites) |
 | Lock & protection | Set, change or remove the parent PIN; how long it stays unlocked; Chrome policy files. See [Parent PIN and protection](#parent-pin-and-protection)                      |
 | Privacy & AI      | History retention, export and import settings, delete data, optional AI review                                                                                          |
 
@@ -123,7 +123,7 @@ The extension adds the `YouTube-Restrict` header to requests to YouTube, the met
 - Check what YouTube applies at `https://www.youtube.com/check_content_restrictions` ("Strict restricted for www").
 - The Chrome policy file on the Lock & protection page also sets `ForceYouTubeRestrict`, which keeps Restricted Mode on even if the extension is turned off.
 
-## Facebook and other websites
+## Facebook, Instagram, TikTok and other websites
 
 YouTube is always filtered. Other sites are off until you turn them on under **Settings → Websites**. Chrome asks for access to each site when you turn it on, and the extension gets no access to a site you have not turned on. Reload tabs that were already open.
 
@@ -135,6 +135,29 @@ YouTube is always filtered. Other sites are off until you turn them on under **S
 - Facebook shows less about a video than YouTube does: usually a caption and the page name, sometimes only the page name. More Facebook videos therefore stay hidden. Approving a page you trust is the most effective fix. Page approval is by name, and it still never skips the safety checks.
 - Captions and thumbnails are checked on your computer. Facebook items are **never sent to Claude**, even with Claude turned on. Chrome's on-device AI is used if you turned it on.
 - Facebook items cannot be looked up the way YouTube videos can. A video opened directly is decided from the text on its page; the extension waits up to 2 seconds for it.
+
+**Instagram** (switch "Filter Instagram Reels and posts"; Chrome asks for access to `instagram.com` and to `cdninstagram.com` and `fbcdn.net`, the servers Instagram loads images from):
+
+- Filtered: the Reels tab, reel and post pages, posts in your feed, and the post grids on profiles. The same rules and categories apply as on YouTube.
+- Posts are filtered whether they hold a video or photos, because a link to a post does not say which. A photo post that is not approved is hidden like a video.
+- In the Reels tab, a reel that is not approved is skipped: the extension presses Instagram's "Navigate to next Reel" button, and the next reel stays hidden and paused until it is checked. While a reel is hidden, the page around it is made fully transparent rather than `visibility: hidden`: under `visibility: hidden` Instagram stops moving its address to the reel in view, and skipping would stall.
+- Reels count as Shorts: if Shorts are turned off, no reels are shown, and the daily Shorts limit counts them. Posts do not count as Shorts.
+- Instagram shows little about a post besides its caption and account name, so many posts stay hidden. Approving an account you trust helps; approval is by account name and never skips the safety checks.
+
+**TikTok** (switch "Filter TikTok videos"; Chrome asks for access to `tiktok.com` and to `tiktokcdn.com` and `tiktokcdn-us.com`, the servers TikTok loads images from):
+
+- Filtered: the For You feed, Explore, profile grids and video pages.
+- In the For You feed, a video that is not approved stays hidden, and while it is the one in view the extension presses TikTok's "next" button, as it does for YouTube Shorts. After 20 in a row it stops and asks ("No approved videos nearby"). A video still being checked stays hidden until it is decided. Hidden videos keep their place in the feed, because TikTok only loads more videos as you scroll past them.
+- TikTok reuses a playing video for the next item. A video that keeps playing in an item that is not allowed is paused within a quarter of a second, so its sound does not carry on.
+- TikTok draws the caption, account name and buttons in one layer over whichever video is in view. That layer is hidden unless the video in view is approved, and its text is used for a video only when it shows that video's caption.
+- On a video page, a video that is not approved is skipped with TikTok's "Next video" button, or covered if there is no next video.
+- Every TikTok video counts as a Short: if Shorts are turned off, no TikTok videos are shown, and the daily Shorts limit counts them. Photo posts are filtered too, but do not count as Shorts.
+- TikTok shows little about a video besides its caption and hashtags, so many videos stay hidden.
+
+**For all three sites:**
+
+- Captions and thumbnails are checked on your computer. Items from these sites are **never sent to Claude**, even with Claude turned on. Chrome's on-device AI is used if you turned it on.
+- Turning a site off removes the extension's access to it. An image server that another site you have on still uses (Instagram and Facebook share `fbcdn.net`) is kept until that site is turned off too.
 
 **Other websites** (type an address such as `example.com`; its subdomains are included; up to 50 sites):
 
@@ -159,7 +182,7 @@ Set a PIN under **Settings → Lock & protection** (4 to 8 digits; easy ones suc
 2. With the right PIN, the page closes and the video plays in its tab.
 3. It stays allowed for 3 hours, or until Chrome closes. No rule changes, and the history keeps the real decision.
 
-Videos hidden for a safety reason (blocked words, blocked channels, risk, restricted categories, an AI objection) have no such button, and the background worker refuses a request to show one. Show once works on YouTube and Facebook video pages. Shorts and reels that are not approved are skipped instead, so the button appears there only when skipping stops. Videos in a feed stay hidden.
+Videos hidden for a safety reason (blocked words, blocked channels, risk, restricted categories, an AI objection) have no such button, and the background worker refuses a request to show one. Show once works on YouTube video pages and on Facebook, Instagram and TikTok video pages. Shorts and reels that are not approved are skipped instead, so the button appears there only when skipping stops. Videos in a feed stay hidden.
 
 **Chrome policies.** A PIN cannot stop someone opening an Incognito or Guest window, adding a Chrome profile, or turning the extension off in `chrome://extensions`. Chrome's own policies can. The Lock & protection page writes a policy file for macOS (a configuration profile) or Windows (a `.reg` file). It sets:
 
@@ -328,7 +351,7 @@ It can never show a video that the rules or safety checks hid.
   - up to 600 characters of the description
 
   **What is never sent:**
-  - anything from Facebook (Facebook items are checked only on your device)
+  - anything from Facebook, Instagram or TikTok (their items are checked only on your device)
   - the video ID or URL
   - thumbnails
   - your watch or browsing history
@@ -356,13 +379,13 @@ Set under **Settings → Time limits**. Every limit is off by default.
 | Bedtime           | Off, or a start and end time (21:00–07:00 by default; may cross midnight) | YouTube closes between those times                                           |
 | Shorts and reels  | No limit, 5 to 50 a day                  | After that many, new Shorts and reels stay hidden. Ones already watched today can be watched again; other videos are not affected |
 
-**What counts as time:** on YouTube, time counts while the tab is in front and focused, or while anything plays (music in a background tab counts). On Facebook only video counts: a reel or video page while it plays, or a feed video playing with sound. Muted feed autoplay does not count. Two tabs open at once do not count double. Nothing counts while filtering is off.
+**What counts as time:** on YouTube, time counts while the tab is in front and focused, or while anything plays (music in a background tab counts). On Facebook, Instagram and TikTok only video counts: a reel or video page while it plays, or a feed video playing with sound. Muted feed autoplay does not count. Two tabs open at once do not count double. Nothing counts while filtering is off.
 
 **When a limit is reached:**
 
 - **YouTube:** a full-page screen covers the site, and anything playing is paused. Playback that starts anyway (a keyboard shortcut, autoplay) is paused at once.
-- **Facebook:** only videos stop, so the rest of Facebook still works. Videos and video thumbnails are hidden and paused. The screen appears on reel and video pages, and whenever a video tries to play. Elsewhere it can be closed.
-- **Shorts cap:** Shorts shelves and links go away from YouTube's feeds. In the Shorts player or Facebook's reel viewer, a new approved Short or reel shows a "That's all the Shorts for today" card instead.
+- **Facebook, Instagram and TikTok:** only videos stop, so the rest of the site still works. Videos and video thumbnails are hidden and paused. The screen appears on reel and video pages, and whenever a video tries to play. Elsewhere it can be closed.
+- **Shorts cap:** Shorts shelves and links go away from YouTube's feeds. In the Shorts player, Facebook's reel viewer, Instagram's Reels tab or TikTok, a new approved Short, reel or TikTok video shows a "That's all the Shorts for today" card instead.
 
 **More time.** The screen has an **Ask a parent for more time** button. It opens a page where a parent enters the PIN and gives 15, 30 or 60 minutes. The background worker checks the PIN, with the same wrong-guess waits as the lock. Extra time pauses every limit until it runs out, and stacks if given again. It is shown on the Time limits page, which can also end it early. Without a parent PIN, anyone can give extra time, and both pages say so.
 
@@ -401,11 +424,13 @@ The report is built in the settings page from what is already stored on this com
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `storage`                                               | Settings and statistics, stored locally                                                                                              |
 | `declarativeNetRequestWithHostAccess`                   | To add the `YouTube-Restrict` header. It works only on sites the extension already has access to, and shows no warning of its own     |
-| `scripting`                                             | To start filtering Facebook and your added websites only after you turn them on. It gives no access to any site by itself            |
+| `scripting`                                             | To start filtering Facebook, Instagram, TikTok and your added websites only after you turn them on. It gives no access to any site by itself |
 | `https://www.youtube.com/*`                             | To filter the page, and to look up the title of a video opened directly (YouTube's public oEmbed endpoint)                           |
 | `https://i.ytimg.com/*`                                 | To check thumbnails. These are the same images YouTube already shows                                                                 |
 | `https://api.anthropic.com/*`                           | Optional. Requested only after you consent to Claude, and removed when you withdraw                                                  |
 | `facebook.com` (`www.`, `web.`) and `https://*.fbcdn.net/*` | Optional. Requested when you turn Facebook on, and removed when you turn it off. `fbcdn.net` is for checking thumbnails          |
+| `www.instagram.com`, `https://*.cdninstagram.com/*` and `https://*.fbcdn.net/*` | Optional. Requested when you turn Instagram on, and removed when you turn it off. The image servers are for checking thumbnails |
+| `www.tiktok.com`, `https://*.tiktokcdn.com/*` and `https://*.tiktokcdn-us.com/*` | Optional. Requested when you turn TikTok on, and removed when you turn it off. The image servers are for checking thumbnails |
 | Each website you add, and `www.youtube-nocookie.com`    | Optional. Requested when you add the site, and removed when you remove it (the YouTube no-cookie host when you remove the last site) |
 
 The manifest lists `https://*/*` as an optional permission only so that you can add any website. The extension asks for one site at a time, never for all of them.
@@ -463,7 +488,7 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
   - a new day moving into the 14-day history;
   - ticks from two tabs counted once, with each tick capped;
   - the usage tracker queueing writes and recovering after a failed one;
-  - checking the messages and keeping them to YouTube and Facebook;
+  - checking the messages and keeping them to YouTube and the sites that are turned on;
   - only 15, 30 or 60 extra minutes accepted.
 - Profiles:
   - cleaning names, unique names (the main profile's label included) and at most 6 profiles;
@@ -490,6 +515,8 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 - The feed filter failing closed: errors, timeouts, missing answers, rule changes, recycled elements.
 - The watch-page guard, including the Show once button and re-checking after a grant.
 - Facebook: finding and reading tiles, reels and feed posts; the stylesheet; tiles that Facebook reuses; which video the player check is tied to; skipping reels.
+- Instagram: grid tiles and feed posts as cards, their captions and accounts, showing only allowed ones, the stylesheet, tying the Reels tab player to the reel in the address, and muting (not pausing) a reel that may not play yet, with its sound given back once it is allowed.
+- TikTok: For You items as cards from their player ids, the shared caption layer used only for the video it describes, items that TikTok reuses for another video, Explore tiles, the video in view, tying a video page's player to the video in the address, skipping items that are not allowed in the For You feed (pressing again once, stopping after 20 in a row, starting again on another page), pausing a playing video that TikTok hands on to an item that is not allowed, and the stylesheet.
 - Other websites: recognising YouTube embeds and placeholders, hiding everything else, and finding the page an embed sits in.
 - The empty-page notice: it waits for the page to settle, leaves the watch page and Shorts player alone, goes away when a video is shown, and stays dismissed on that page.
 - The time-limit guard:
@@ -501,7 +528,7 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
   - Facebook's closable screen;
   - the Shorts cap in the watch guard: counting a shown Short, holding a new one at the cap and playing it after extra time, and replaying a Short already watched today.
 
-`tests/unit` also covers which site scripts are registered for which settings and permissions.
+`tests/unit` also covers which site scripts are registered for which settings and permissions, reading Instagram and TikTok addresses and image servers, and which permissions are released when a site is turned off.
 
 To confirm that the tests protect the safety rules, six deliberate breaks were introduced one at a time and the suite was run after each. Every break made tests fail:
 
@@ -521,7 +548,10 @@ src/
   classifier/   keyword, risk, category, thumbnail and AI classifiers; policy.ts (the decision rules); the engine
   background/   service worker: message handling, caching, statistics, oEmbed, thumbnails, the image model runtime (TensorFlow.js), AI setup, usage tracker, profile store
   content/      content script: stylesheet, selectors, metadata extraction, feed filter, watch guard, observer, empty-page notice, time-limit guard (limit-guard.ts)
-    facebook/   Facebook: selectors, tile reading, stylesheet, observer, player check
+    social/     the filter shared by Facebook, Instagram and TikTok: cards, stylesheet, observer, player check, the content script
+    facebook/   Facebook: selectors and how to read its tiles
+    instagram/  Instagram: selectors and how to read its posts and reels
+    tiktok/     TikTok: selectors, player ids and the shared caption layer
     web/        websites you add: YouTube embed detection, stylesheet
     embed/      inside a YouTube embed on a website you add: hides end screens, holds autoplay
   shared/       types, settings, message validation, time-limit rules (limits.ts), profiles (profiles.ts), the weekly report (report.ts)
@@ -581,15 +611,18 @@ So a YouTube redesign shows up as missing videos, never as unfiltered ones. The 
   - comments under allowed videos
   - search suggestions as you type
   - the audio of ads that play inside the player
-  - the YouTube and Facebook apps, and YouTube embeds on websites you have not added
+  - the YouTube, Facebook, Instagram and TikTok apps, and YouTube embeds on websites you have not added
   - Facebook comments, Stories, Messenger and Marketplace
+  - Instagram Stories, direct messages and comments; TikTok LIVE, comments and messages
 - **Facebook markup changes often**, and Facebook gives tiles no stable names. The extension finds videos by their links (`/reel/`, `/videos/`, `/watch/?v=`), and anything it cannot tie to one video stays hidden. Its rules are in `src/content/facebook/selectors.ts`. They were checked against logged-out Facebook Watch and video pages in December 2026; the reel viewer needs a signed-in account, so check it after you sign in.
+- **Instagram and TikTok markup changes often.** The extension finds Instagram posts by their links (`/p/`, `/reel/`, `/reels/`) and TikTok videos by their links and player ids, and anything it cannot tie to one item stays hidden. The rules are in `src/content/instagram/selectors.ts` and `src/content/tiktok/selectors.ts`. They were checked in December 2026 against logged-out Instagram profiles and the Reels tab, and logged-out TikTok For You and Explore. Not checked live: the signed-in Instagram feed, and TikTok video pages, where TikTok showed a captcha to the test browser.
+- **TikTok's caption layer** is shared by every video. While a new video is being checked, the layer stays hidden, and it shows again once the video in view is approved.
 - **Facebook tiles without an image:** when a tile has no image the extension can read, the thumbnail check is skipped and the tile is decided on its text alone.
 - **The PIN alone is not a full parental lock.** Without the Chrome policies on the Lock & protection page, anyone at the computer can still turn the extension off, use an Incognito or Guest window, or add a Chrome profile. With them, an unpacked copy can still be removed from its toolbar menu, and no policy covers other browsers. For a child's computer, also give the child a standard (not administrator) account, and use a supervised Chrome profile or OS-level controls.
 - **The PIN hash is readable** by someone who opens developer tools on an extension page, and a 4-digit PIN can then be guessed offline. The Web Store policy file turns developer tools off; for an unpacked copy, use a longer PIN.
-- **Time limits are per browser.** Time on the YouTube or Facebook apps, other browsers, or other Chrome profiles is not counted, and YouTube embeds on websites you added are not limited. Use the Chrome policies to block other profiles and Guest windows.
+- **Time limits are per browser.** Time on the YouTube, Facebook, Instagram or TikTok apps, other browsers, or other Chrome profiles is not counted, and YouTube embeds on websites you added are not limited. Use the Chrome policies to block other profiles and Guest windows.
 - **Time is sampled every 5 seconds** and reported every 15, so a tab closed right after a report can lose up to 15 seconds. Changing the computer's clock can shift bedtime and the start of a new day.
-- **Facebook time limits** were tested in jsdom, not on live Facebook.
+- **Time limits on Facebook, Instagram and TikTok** were tested in jsdom, not on the live sites.
 - **Profiles are not accounts.** Switching needs the PIN, but nothing tells which child is at the computer. The profile in use stays until a parent switches. Statistics and history are shared by all profiles, so the report's shown and hidden counts, topics and channels cover every profile together; only time and Shorts are per profile.
 - **The weekly report** covers this browser only, and its topics and channels are limited to what the filtering history keeps (7 days by default).
 - **Statistics with history set to "none":** a video may be counted again on the same day after Chrome restarts the background worker.

@@ -6,24 +6,22 @@
 import type { PixelGrid, PixelSize, ThumbnailSource, ThumbnailTarget } from '../classifier/classifier.interface';
 import { LIMITS } from '../shared/constants';
 import { Semaphore } from '../shared/utils/async';
-import { facebookThumbnailUrl, isFacebookItemId } from '../shared/utils/facebook';
+import { isItemId, itemThumbnailUrl } from '../shared/utils/platform';
 import { isVideoId } from '../shared/utils/youtube';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const IMAGE_TYPES = /^image\/(jpeg|webp|png)\b/i;
 
 /**
- * The image to fetch: YouTube's own thumbnail for a YouTube id; for Facebook, the image the
- * page showed, and only if it is on Facebook's image CDN.
+ * The image to fetch: YouTube's own thumbnail for a YouTube id; for Facebook, Instagram and
+ * TikTok, the image the page showed, and only if it is on that platform's own image servers.
  */
 export function thumbnailUrl(target: ThumbnailTarget): string {
   if (isVideoId(target.videoId)) return `https://i.ytimg.com/vi/${target.videoId}/mqdefault.jpg`;
-  if (isFacebookItemId(target.videoId)) {
-    const url = facebookThumbnailUrl(target.thumbnailUrl);
-    if (url) return url;
-    throw new Error('No thumbnail address for this Facebook video');
-  }
-  throw new Error('Invalid video id');
+  if (!isItemId(target.videoId)) throw new Error('Invalid video id');
+  const url = itemThumbnailUrl(target.videoId, target.thumbnailUrl);
+  if (url) return url;
+  throw new Error('No thumbnail address for this video');
 }
 
 export class FetchThumbnailSource implements ThumbnailSource {

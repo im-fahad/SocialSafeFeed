@@ -277,7 +277,9 @@ export function Report({ settings, navigate }: PageProps): JSX.Element {
       <Section title={t('About these numbers')}>
         <ul className="plain-list small">
           <li>
-            {t('Time counts while YouTube is open in front or a video plays, and on Facebook while a video plays. Time used on another computer or browser is not included.')}
+            {t(
+              'Time counts while YouTube is open in front or a video plays, and on Facebook, Instagram and TikTok while a video plays. Time used on another computer or browser is not included.',
+            )}
           </li>
           <li>
             {t('Videos shown and hidden are what appeared in feeds and searches, not what was watched.')}

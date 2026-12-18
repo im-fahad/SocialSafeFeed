@@ -23,26 +23,36 @@ export interface ChannelRef {
 }
 
 /**
- * Where the metadata was read: YouTube feeds, watch page and Shorts player; Facebook feeds and
- * player; a YouTube video embedded on another website.
+ * Where the metadata was read: YouTube feeds, watch page and Shorts player; Facebook, Instagram
+ * and TikTok feeds and players; a YouTube video embedded on another website.
  */
-export type MetadataSource = 'feed' | 'watch' | 'shorts-player' | 'facebook-feed' | 'facebook-player' | 'embed';
+export type MetadataSource =
+  | 'feed'
+  | 'watch'
+  | 'shorts-player'
+  | 'facebook-feed'
+  | 'facebook-player'
+  | 'instagram-feed'
+  | 'instagram-player'
+  | 'tiktok-feed'
+  | 'tiktok-player'
+  | 'embed';
 
 /** What the content script extracts for one video. All strings are untrusted page data. */
 export interface VideoMetadata {
-  /** An 11-character YouTube id, or "fb:<digits>" for Facebook. */
+  /** An 11-character YouTube id, or "fb:<digits>", "ig:<shortcode>", "tt:<digits>". */
   videoId: string;
   title: string;
   channel: ChannelRef;
   description: string;
   /** Accessibility labels etc. Used only when the title is missing. */
   extraText: string;
-  /** Short-form video: a YouTube Short or a Facebook reel. */
+  /** Short-form video: a YouTube Short, or a Facebook or Instagram reel or TikTok video. */
   isShort: boolean;
   source: MetadataSource;
   /**
-   * Facebook only: the thumbnail the page shows (an https *.fbcdn.net address). YouTube
-   * thumbnails are fetched by id instead.
+   * Facebook, Instagram and TikTok only: the thumbnail the page shows (an https address on
+   * that platform's image servers). YouTube thumbnails are fetched by id instead.
    */
   thumbnailUrl?: string;
 }
@@ -158,6 +168,10 @@ export interface AiSettings {
 export interface SiteSettings {
   /** Filter Facebook Reels and videos (needs the optional Facebook host permission). */
   facebook: boolean;
+  /** Filter Instagram Reels and posts (needs the optional Instagram host permission). */
+  instagram: boolean;
+  /** Filter TikTok videos (needs the optional TikTok host permission). */
+  tiktok: boolean;
   /** Other websites, as bare hostnames, where videos are hidden unless approved. */
   custom: string[];
 }

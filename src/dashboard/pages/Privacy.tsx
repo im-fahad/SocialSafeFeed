@@ -533,7 +533,7 @@ export function Privacy({ settings, update }: PageProps): JSX.Element {
               {t('add the header that turns on YouTube Restricted Mode to requests to YouTube. Nothing is read or changed otherwise.')}
             </li>
             <li>
-              <span className="strong">{t('Scripting')}</span>: {t('runs the filter on Facebook and on websites you add, only after you allow each one.')}
+              <span className="strong">{t('Scripting')}</span>: {t('runs the filter on Facebook, Instagram, TikTok and websites you add, only after you allow each one.')}
             </li>
             <li>
               <span className="strong">api.anthropic.com</span> {t('(optional): requested only if you turn on Claude above.')}

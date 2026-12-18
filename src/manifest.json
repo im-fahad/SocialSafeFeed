@@ -55,6 +55,11 @@
     "https://www.facebook.com/*",
     "https://web.facebook.com/*",
     "https://*.fbcdn.net/*",
+    "https://www.instagram.com/*",
+    "https://*.cdninstagram.com/*",
+    "https://www.tiktok.com/*",
+    "https://*.tiktokcdn.com/*",
+    "https://*.tiktokcdn-us.com/*",
     "https://*/*"
   ],
   "content_security_policy": {

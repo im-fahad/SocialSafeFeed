@@ -16,7 +16,13 @@ function permissions(granted: readonly string[]) {
   return (origins: readonly string[]) => Promise.resolve(origins.every((o) => set.has(o)));
 }
 
-const sites = (facebook: boolean, custom: string[] = []): SiteSettings => ({ facebook, custom });
+const sites = (facebook: boolean, custom: string[] = [], more: Partial<SiteSettings> = {}): SiteSettings => ({
+  facebook,
+  instagram: false,
+  tiktok: false,
+  custom,
+  ...more,
+});
 
 describe('desiredScripts', () => {
   it('registers nothing until a site is turned on', async () => {

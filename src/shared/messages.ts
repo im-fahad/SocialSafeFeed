@@ -18,8 +18,10 @@ import type {
   VideoMetadata,
   VideoRecord,
 } from './types';
-import { facebookThumbnailUrl, isFacebookHost } from './utils/facebook';
-import { isItemId, platformOfId, type Platform } from './utils/platform';
+import { isFacebookHost } from './utils/facebook';
+import { isInstagramHost } from './utils/instagram';
+import { isItemId, itemThumbnailUrl, platformOfId, type Platform } from './utils/platform';
+import { isTikTokHost } from './utils/tiktok';
 import { cleanText } from './utils/text';
 
 // ---------------------------------------------------------------- requests to the service worker
@@ -185,7 +187,18 @@ const ADMIN_TYPE_TABLE: Readonly<Record<AdminRequest['type'], true>> = {
 };
 const CONTENT_TYPES: ReadonlySet<string> = new Set(Object.keys(CONTENT_TYPE_TABLE));
 const ADMIN_TYPES: ReadonlySet<string> = new Set(Object.keys(ADMIN_TYPE_TABLE));
-const SOURCES: readonly MetadataSource[] = ['feed', 'watch', 'shorts-player', 'facebook-feed', 'facebook-player', 'embed'];
+const SOURCES: readonly MetadataSource[] = [
+  'feed',
+  'watch',
+  'shorts-player',
+  'facebook-feed',
+  'facebook-player',
+  'instagram-feed',
+  'instagram-player',
+  'tiktok-feed',
+  'tiktok-player',
+  'embed',
+];
 const DECISIONS: readonly FinalDecision[] = ['ALLOWED', 'BLOCKED', 'UNKNOWN', 'ERROR'];
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -210,8 +223,9 @@ export function sanitizeVideoMetadata(raw: unknown): VideoMetadata | null {
   const videoId = raw['videoId'];
   const channel = isRecord(raw['channel']) ? raw['channel'] : {};
   const source = SOURCES.includes(raw['source'] as MetadataSource) ? (raw['source'] as MetadataSource) : 'feed';
-  // Only Facebook items carry a thumbnail address, and only one on Facebook's image CDN.
-  const thumbnailUrl = platformOfId(videoId) === 'facebook' ? facebookThumbnailUrl(raw['thumbnailUrl']) : null;
+  // Only Facebook, Instagram and TikTok items carry a thumbnail address, and only one on that
+  // platform's own image servers.
+  const thumbnailUrl = itemThumbnailUrl(videoId, raw['thumbnailUrl']);
   return {
     videoId,
     title: cleanText(raw['title'], LIMITS.titleMax),
@@ -370,12 +384,13 @@ export interface SenderInfo {
 }
 
 /** The kind of page a content script runs on; it decides which videos it may ask about. */
-export type ContentSite = 'youtube' | 'facebook' | 'web';
+export type ContentSite = 'youtube' | 'facebook' | 'instagram' | 'tiktok' | 'web';
 
 /**
  * Which of this extension's content scripts sent a message: one in the top frame of an https
- * tab. Our scripts only run on YouTube, on Facebook once the user turns it on, and on the
- * websites the user added, so any other https page is a user-chosen website ("web").
+ * tab. Our scripts only run on YouTube, on Facebook, Instagram and TikTok once the user turns
+ * them on, and on the websites the user added, so any other https page is a user-chosen
+ * website ("web").
  */
 export function contentSenderSite(sender: SenderInfo, extensionId: string): ContentSite | null {
   if (sender.id !== extensionId || !sender.tab || typeof sender.url !== 'string') return null;
@@ -389,6 +404,8 @@ export function contentSenderSite(sender: SenderInfo, extensionId: string): Cont
   if (url.protocol !== 'https:') return null;
   if (url.hostname === 'www.youtube.com') return 'youtube';
   if (isFacebookHost(url.hostname)) return 'facebook';
+  if (isInstagramHost(url.hostname)) return 'instagram';
+  if (isTikTokHost(url.hostname)) return 'tiktok';
   return 'web';
 }
 
@@ -400,13 +417,15 @@ export function isYouTubeContentSender(sender: SenderInfo, extensionId: string):
 const SITE_PLATFORM: Readonly<Record<ContentSite, Platform>> = {
   youtube: 'youtube',
   facebook: 'facebook',
+  instagram: 'instagram',
+  tiktok: 'tiktok',
   // Other websites can only show YouTube embeds and thumbnails.
   web: 'youtube',
 };
 
 /**
  * Narrows a content request to what its site may ask about: YouTube pages and other websites
- * only YouTube ids, Facebook only Facebook ids. Returns null if nothing is left.
+ * only YouTube ids, Facebook only Facebook ids, and so on. Returns null if nothing is left.
  */
 export function restrictToSite(request: ContentRequest, site: ContentSite): ContentRequest | null {
   const platform = SITE_PLATFORM[site];
@@ -423,7 +442,7 @@ export function restrictToSite(request: ContentRequest, site: ContentSite): Cont
       return site === 'youtube' ? request : null;
     case 'usage-tick':
     case 'request-more-time':
-      // Time limits cover YouTube and Facebook, not other websites.
+      // Time limits cover YouTube and the social sites, not other websites.
       return site === 'web' ? null : request;
     case 'short-viewed':
       return site !== 'web' && platformOfId(request.videoId) === platform ? request : null;

@@ -82,7 +82,9 @@ export function TimeLimits({ settings, update }: PageProps): JSX.Element {
     <>
       <PageHeader
         title={t('Time limits')}
-        description={t('How long YouTube and Facebook videos may be watched each day, when they close for the night, and how many Shorts and reels are allowed.')}
+        description={t(
+          'How long videos on YouTube, Facebook, Instagram and TikTok may be watched each day, when they close for the night, and how many Shorts and reels are allowed.',
+        )}
       />
 
       <Section title={t('Today')}>
@@ -92,7 +94,7 @@ export function TimeLimits({ settings, update }: PageProps): JSX.Element {
       <Section
         title={t('Daily time limit')}
         description={t(
-          'Time counts while YouTube is open in front, or while a video or music plays. On Facebook only videos count. When the time is used up, YouTube closes until midnight.',
+          'Time counts while YouTube is open in front, or while a video or music plays. On Facebook, Instagram and TikTok only videos count. When the time is used up, YouTube closes until midnight.',
         )}
       >
         <div className="field">
@@ -120,7 +122,7 @@ export function TimeLimits({ settings, update }: PageProps): JSX.Element {
         </div>
       </Section>
 
-      <Section title={t('Bedtime')} description={t('YouTube and Facebook videos close between these times, every day.')}>
+      <Section title={t('Bedtime')} description={t('Videos on YouTube, Facebook, Instagram and TikTok close between these times, every day.')}>
         <div className="stack">
           <ToggleRow
             label={t('Close at bedtime')}

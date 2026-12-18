@@ -1,5 +1,5 @@
 /**
- * Content scripts for Facebook and the user's own websites. They are registered at run time
+ * Content scripts for Facebook, Instagram, TikTok and the user's own websites. They are registered at run time
  * (chrome.scripting.registerContentScripts) rather than listed in the manifest, so the
  * extension asks for no access to those sites at install time: each site runs a script only
  * after the user turns it on and grants access from the dashboard.
@@ -7,11 +7,17 @@
  * Registration always mirrors settings + granted permissions. It is re-synced when either
  * changes, and when the browser starts or the extension is installed or updated.
  */
-import { FACEBOOK_ORIGINS, FACEBOOK_PERMISSION_ORIGINS, YOUTUBE_NOCOOKIE_ORIGIN, siteOrigins } from '../shared/sites';
+import { SOCIAL_ORIGINS, SOCIAL_SITES, YOUTUBE_NOCOOKIE_ORIGIN, siteOrigins } from '../shared/sites';
 import type { SiteSettings } from '../shared/types';
 
 export const SCRIPT_PREFIX = 'ysf-';
-export const SCRIPT_IDS = { facebook: 'ysf-facebook', web: 'ysf-web', embed: 'ysf-embed' } as const;
+export const SCRIPT_IDS = {
+  facebook: 'ysf-facebook',
+  instagram: 'ysf-instagram',
+  tiktok: 'ysf-tiktok',
+  web: 'ysf-web',
+  embed: 'ysf-embed',
+} as const;
 
 export const YOUTUBE_EMBED_MATCHES = ['https://www.youtube.com/embed/*'];
 export const NOCOOKIE_EMBED_MATCHES = ['https://www.youtube-nocookie.com/embed/*'];
@@ -41,8 +47,11 @@ const script = (id: string, file: string, matches: string[], allFrames = false):
 /** The scripts that should be registered for these settings and permissions. */
 export async function desiredScripts(sites: SiteSettings, has: PermissionCheck): Promise<SiteScript[]> {
   const scripts: SiteScript[] = [];
-  if (sites.facebook && (await has(FACEBOOK_PERMISSION_ORIGINS))) {
-    scripts.push(script(SCRIPT_IDS.facebook, 'content-facebook', [...FACEBOOK_ORIGINS]));
+  for (const site of SOCIAL_SITES) {
+    const origins = SOCIAL_ORIGINS[site];
+    if (sites[site] && (await has(origins.permission))) {
+      scripts.push(script(SCRIPT_IDS[site], `content-${site}`, [...origins.pages]));
+    }
   }
   const webMatches: string[] = [];
   for (const host of sites.custom) {

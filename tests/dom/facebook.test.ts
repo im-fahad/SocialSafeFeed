@@ -181,7 +181,7 @@ describe('Facebook stylesheet', () => {
     expect(css).toContain(':not([data-ysf-player="allowed"]) video[data-ysf-player-video]');
     expect(css).toMatch(/a\[href\*="\/reel\/"\].*:has\(img/);
     expect(css).toContain('[data-ysf-card]:not([data-ysf="allowed"])');
-    expect(css).toContain('[data-ysf-fb-player]:not([data-ysf-player="allowed"]) [role="main"]');
+    expect(css).toContain('[data-ysf-social-player]:not([data-ysf-player="allowed"]) :is([role="main"])');
   });
 });
 

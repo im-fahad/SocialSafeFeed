@@ -62,7 +62,7 @@ export function defaultSettings(): Settings {
       dailyLimit: AI_DAILY_LIMIT.default,
     },
     privacy: { historyRetentionDays: 7 },
-    sites: { facebook: false, custom: [] },
+    sites: { facebook: false, instagram: false, tiktok: false, custom: [] },
     cacheEpoch: 0,
     limits: defaultLimits(),
     setupDone: false,
@@ -167,7 +167,12 @@ function sanitizeSites(raw: unknown): SiteSettings {
     if (host) custom.add(host);
     if (custom.size >= MAX_CUSTOM_SITES) break;
   }
-  return { facebook: pickBool(r['facebook'], false), custom: [...custom] };
+  return {
+    facebook: pickBool(r['facebook'], false),
+    instagram: pickBool(r['instagram'], false),
+    tiktok: pickBool(r['tiktok'], false),
+    custom: [...custom],
+  };
 }
 
 const SHORTS_MODES: readonly ShortsMode[] = ['block-all', 'approved-only'];

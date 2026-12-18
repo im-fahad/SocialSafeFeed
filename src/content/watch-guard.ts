@@ -437,12 +437,45 @@ export class WatchGuard {
     media.pause();
   }
 
+  /**
+   * A feed item was allowed after the guard paused its video (TikTok's feed starts the item in
+   * view before it is checked): start it again, as the site's own autoplay would have. Only a
+   * video the guard paused itself, and only if it may play now.
+   */
+  resumeInFeed(media: HTMLMediaElement): void {
+    if (!this.enabled || !media.paused || !this.pausedByGuard.has(media)) return;
+    if (this.player.mayPlay && !this.player.mayPlay(media, false)) return;
+    this.pausedByGuard.delete(media);
+    media.play().catch(() => undefined);
+  }
+
   /** Restarts the main player if the guard paused it, as YouTube's own autoplay would have. */
   private resumePlayback(target: GuardTarget): void {
     const video = this.player.mainVideo(target);
     const resume = video !== null && video.paused && this.pausedByGuard.has(video);
     this.pausedByGuard.clear();
     if (resume) video.play().catch(() => undefined);
+    this.enforcePlayback();
+  }
+
+  /**
+   * Pauses media already playing where it may not (only with an adapter that has mayPlay).
+   * TikTok hands a video that is playing on to the next item without a new "play" event, so
+   * its item may no longer be allowed; the video is hidden, but its sound would go on.
+   */
+  enforcePlayback(): void {
+    if (!this.enabled || !this.player.mayPlay) return;
+    let allowed: boolean | null = null;
+    for (const media of this.doc.querySelectorAll<HTMLMediaElement>('video, audio')) {
+      if (media.paused) continue;
+      allowed ??= this.playerAllowed();
+      if (!this.player.mayPlay(media, allowed)) this.pause(media);
+    }
+  }
+
+  private playerAllowed(): boolean {
+    const target = this.player.target(this.doc.location);
+    return target !== null && this.state === 'allowed' && this.current?.videoId === target.videoId;
   }
 
   private readonly onPlay = (event: Event): void => {

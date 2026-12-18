@@ -7,6 +7,7 @@ import { analyzeThumbnailPixels, thumbnailRisk } from '../../src/classifier/thum
 import { OFF_ATTR, PLAYER_ATTR, SHORTS_ATTR, STATE_ATTR, buildContentCss } from '../../src/content/css';
 import { AD_SELECTORS, ITEM_TAGS } from '../../src/content/selectors';
 import { isShortsUrl, isVideoId, metadataHash, videoIdFromUrl } from '../../src/shared/utils/youtube';
+import { SOCIAL_ORIGINS, SOCIAL_SITES } from '../../src/shared/sites';
 import manifestJson from '../../src/manifest.json';
 import { makeMeta, vid } from '../helpers';
 
@@ -31,17 +32,26 @@ describe('manifest', () => {
     expect(manifest.host_permissions.sort()).toEqual(['https://i.ytimg.com/*', 'https://www.youtube.com/*']);
   });
 
-  it('asks for Facebook, websites and Claude only when the user turns them on', () => {
+  it('asks for Facebook, Instagram, TikTok, websites and Claude only when the user turns them on', () => {
     expect(manifest.optional_host_permissions).toEqual([
       'https://api.anthropic.com/*',
       'https://www.facebook.com/*',
       'https://web.facebook.com/*',
       'https://*.fbcdn.net/*',
+      'https://www.instagram.com/*',
+      'https://*.cdninstagram.com/*',
+      'https://www.tiktok.com/*',
+      'https://*.tiktokcdn.com/*',
+      'https://*.tiktokcdn-us.com/*',
       'https://*/*',
     ]);
-    // Only YouTube is filtered from install; Facebook and websites are registered at run time.
+    // Every origin a social site asks for is declared.
+    for (const site of SOCIAL_SITES) {
+      for (const origin of SOCIAL_ORIGINS[site].permission) expect(manifest.optional_host_permissions).toContain(origin);
+    }
+    // Only YouTube is filtered from install; the other sites are registered at run time.
     expect(manifest.content_scripts).toHaveLength(1);
-    expect(JSON.stringify(manifest.host_permissions)).not.toMatch(/facebook|fbcdn|\*\/\*"/);
+    expect(JSON.stringify(manifest.host_permissions)).not.toMatch(/facebook|fbcdn|instagram|tiktok|\*\/\*"/);
   });
 
   it('does not request account, history, tabs or cookie access', () => {

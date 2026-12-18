@@ -5,8 +5,9 @@
  *   node scripts/build.mjs --watch   development build, rebuilt on change
  *
  * Output: manifest.json, background.js, content.{js,css} (YouTube), content-facebook.{js,css},
- * content-web.{js,css} and content-embed.{js,css} (registered at run time for Facebook and the
- * user's websites), popup.{html,js,css}, dashboard.{html,js,css}, icons/ and models/ (the
+ * content-instagram.{js,css}, content-tiktok.{js,css}, content-web.{js,css} and
+ * content-embed.{js,css} (registered at run time for those sites and the user's websites),
+ * popup.{html,js,css}, dashboard.{html,js,css}, icons/ and models/ (the
  * on-device image model). Every script is bundled; nothing is loaded remotely.
  */
 import * as esbuild from 'esbuild';
@@ -25,6 +26,8 @@ const production = !watch;
 const STYLESHEETS = {
   'content.css': ['src/content/css.ts', 'buildContentCss'],
   'content-facebook.css': ['src/content/facebook/css.ts', 'buildFacebookCss'],
+  'content-instagram.css': ['src/content/instagram/css.ts', 'buildInstagramCss'],
+  'content-tiktok.css': ['src/content/tiktok/css.ts', 'buildTikTokCss'],
   'content-web.css': ['src/content/web/css.ts', 'buildWebCss'],
   'content-embed.css': ['src/content/embed/css.ts', 'buildEmbedCss'],
 };
@@ -115,6 +118,8 @@ const options = {
     background: path.join(root, 'src/background/service-worker.ts'),
     content: path.join(root, 'src/content/index.ts'),
     'content-facebook': path.join(root, 'src/content/facebook/index.ts'),
+    'content-instagram': path.join(root, 'src/content/instagram/index.ts'),
+    'content-tiktok': path.join(root, 'src/content/tiktok/index.ts'),
     'content-web': path.join(root, 'src/content/web/index.ts'),
     'content-embed': path.join(root, 'src/content/embed/index.ts'),
     popup: path.join(root, 'src/popup/main.tsx'),

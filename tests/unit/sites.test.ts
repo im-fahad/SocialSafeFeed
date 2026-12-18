@@ -123,19 +123,22 @@ describe('custom websites', () => {
   });
 
   it('stores sites safely: off by default, cleaned, de-duplicated and capped', () => {
-    expect(defaultSettings().sites).toEqual({ facebook: false, custom: [] });
+    expect(defaultSettings().sites).toEqual({ facebook: false, instagram: false, tiktok: false, custom: [] });
     const many = Array.from({ length: MAX_CUSTOM_SITES + 10 }, (_, i) => `site${String(i)}.example`);
-    const s = sanitizeSettings({ sites: { facebook: 'yes', custom: ['WWW.Example.com', 'example.com', 'youtube.com', 42, ...many] } });
+    const s = sanitizeSettings({ sites: { facebook: 'yes', instagram: 1, tiktok: null, custom: ['WWW.Example.com', 'example.com', 'youtube.com', 'instagram.com', 42, ...many] } });
     expect(s.sites.facebook).toBe(false);
+    expect(s.sites.instagram).toBe(false);
+    expect(s.sites.tiktok).toBe(false);
     expect(s.sites.custom[0]).toBe('example.com');
     expect(s.sites.custom).not.toContain('youtube.com');
     expect(s.sites.custom).toHaveLength(MAX_CUSTOM_SITES);
-    expect(sanitizeSettings({ sites: { facebook: true } }).sites).toEqual({ facebook: true, custom: [] });
+    expect(s.sites.custom).not.toContain('instagram.com');
+    expect(sanitizeSettings({ sites: { facebook: true, tiktok: true } }).sites).toEqual({ facebook: true, instagram: false, tiktok: true, custom: [] });
   });
 
   it('does not invalidate cached decisions when the site list changes', () => {
     const a = defaultSettings();
-    const b = { ...a, sites: { facebook: true, custom: ['example.com'] } };
+    const b = { ...a, sites: { facebook: true, instagram: true, tiktok: true, custom: ['example.com'] } };
     expect(rulesFingerprint(b)).toBe(rulesFingerprint(a));
   });
 });
