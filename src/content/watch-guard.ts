@@ -25,8 +25,32 @@ import { watchPageMetadata } from './video-extractor';
 
 export interface GuardTarget {
   videoId: string;
+  /** Short-form player (YouTube Shorts, Facebook Reels): items that are not approved are skipped. */
   isShort: boolean;
   source: MetadataSource;
+}
+
+/** What the guard needs to know about one site's player. */
+export interface PlayerAdapter {
+  /** The video the URL points at, or null when the page has no player to guard. */
+  target(location: Pick<Location, 'href' | 'pathname'>): GuardTarget | null;
+  /**
+   * Whether the visible player shows `target` right now. Adapters that must find the player
+   * element first also attach the target to it here.
+   */
+  playerShows(target: GuardTarget): boolean;
+  /** Page metadata for the target, used when the video cannot be looked up by id. */
+  fallback(target: GuardTarget): VideoMetadata | null;
+  mainVideo(target: GuardTarget): HTMLVideoElement | null;
+  /** A way to move to the next short-form video, or null if there is none right now. */
+  nextControl(target: GuardTarget): (() => void) | null;
+  /**
+   * Optional: whether a media element may play, on any page. Without it, only the guarded
+   * player is controlled and feed previews are left alone.
+   */
+  mayPlay?(media: HTMLMediaElement, playerAllowed: boolean): boolean;
+  /** Singular names used in messages, e.g. { video: 'video', short: 'Short' }. */
+  readonly nouns: { video: string; short: string };
 }
 
 export function guardTarget(location: Pick<Location, 'href' | 'pathname'>): GuardTarget | null {
@@ -36,12 +60,35 @@ export function guardTarget(location: Pick<Location, 'href' | 'pathname'>): Guar
   return videoId ? { videoId, isShort, source: isShort ? 'shorts-player' : 'watch' } : null;
 }
 
+/** The YouTube watch page and Shorts player. */
+export function youtubePlayer(doc: Document = document): PlayerAdapter {
+  return {
+    target: guardTarget,
+    playerShows(target) {
+      if (target.isShort) return true;
+      const shown = doc.querySelector('ytd-watch-flexy')?.getAttribute('video-id');
+      return !shown || shown === target.videoId;
+    },
+    fallback: (target) => (target.isShort ? null : watchPageMetadata(target.videoId, doc)),
+    mainVideo: (target) => doc.querySelector<HTMLVideoElement>(MAIN_VIDEO_SELECTORS[target.isShort ? 'shorts' : 'watch']),
+    nextControl() {
+      const button = doc.querySelector<HTMLButtonElement>(SHORTS_NEXT_BUTTON_SELECTOR);
+      return button && !button.disabled ? () => button.click() : null;
+    },
+    nouns: { video: 'video', short: 'Short' },
+  };
+}
+
 export interface WatchGuardDeps {
   classifyById(target: GuardTarget, fallback: VideoMetadata | null): Promise<DecisionSummary>;
   onExtensionGone(): void;
   overlay: Overlay;
+  /** The site's player; YouTube when omitted. */
+  player?: PlayerAdapter;
   doc?: Document;
 }
+
+const capitalize = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
 type GuardState = 'idle' | 'pending' | 'allowed' | 'blocked';
 
@@ -67,9 +114,15 @@ export class WatchGuard {
   private lastHref = '';
   private readonly decisions = new LruMap<string, DecisionSummary>(200);
   private readonly doc: Document;
+  private readonly player: PlayerAdapter;
 
   constructor(private readonly deps: WatchGuardDeps) {
     this.doc = deps.doc ?? document;
+    this.player = deps.player ?? youtubePlayer(this.doc);
+  }
+
+  private noun(target: GuardTarget): string {
+    return target.isShort ? this.player.nouns.short : this.player.nouns.video;
   }
 
   start(): void {
@@ -108,19 +161,18 @@ export class WatchGuard {
   }
 
   /**
-   * ytd-watch-flexy's video-id changed. YouTube can swap the video before it updates the URL,
-   * so withdraw permission synchronously if the player no longer shows the allowed video.
+   * The player element changed what it shows (ytd-watch-flexy's video-id, or a new source on
+   * a reused video element). Sites can swap the video before they update the URL, so withdraw
+   * permission synchronously if the player no longer shows the allowed video.
    */
   watchVideoChanged(): void {
-    if (!this.enabled || !this.current || this.current.isShort) return;
+    if (!this.enabled || !this.current) return;
     if (!this.playerShows(this.current)) this.setAllowedAttr(false);
     this.check();
   }
 
   private playerShows(target: GuardTarget): boolean {
-    if (target.isShort) return true;
-    const shown = this.doc.querySelector('ytd-watch-flexy')?.getAttribute('video-id');
-    return !shown || shown === target.videoId;
+    return this.player.playerShows(target);
   }
 
   /** Navigation is starting: withdraw permission until the destination is checked. */
@@ -132,7 +184,7 @@ export class WatchGuard {
   /** Re-evaluates the current URL. Safe to call often. */
   check(): void {
     if (!this.enabled) return;
-    const target = guardTarget(this.doc.location);
+    const target = this.player.target(this.doc.location);
     if (!target) {
       this.state = 'idle';
       this.current = null;
@@ -162,15 +214,14 @@ export class WatchGuard {
     this.state = 'pending';
     this.setAllowedAttr(false);
     this.pauseAll();
-    this.deps.overlay.showPending(target.isShort ? 'Checking this Short…' : 'Checking this video…');
+    this.deps.overlay.showPending(`Checking this ${this.noun(target)}…`);
     void this.classify(target, this.generation);
   }
 
   private async classify(target: GuardTarget, generation: number): Promise<void> {
     let decision: DecisionSummary;
     try {
-      const fallback = target.isShort ? null : watchPageMetadata(target.videoId, this.doc);
-      decision = await this.deps.classifyById(target, fallback);
+      decision = await this.deps.classifyById(target, this.player.fallback(target));
     } catch (error) {
       if (generation !== this.generation) return;
       if (error instanceof ExtensionGoneError) {
@@ -205,8 +256,7 @@ export class WatchGuard {
     this.setAllowedAttr(false);
     this.pauseAll();
     if (decision.decision === 'ERROR') {
-      const what = target.isShort ? 'Short' : 'video';
-      this.deps.overlay.showBlocked(`This ${what} is hidden for now`, `${decision.reason}. Trying again…`, this.leaveActions());
+      this.deps.overlay.showBlocked(`This ${this.noun(target)} is hidden for now`, `${decision.reason}. Trying again…`, this.leaveActions());
       this.scheduleRetry(target);
       return;
     }
@@ -220,8 +270,8 @@ export class WatchGuard {
   private showNotApproved(target: GuardTarget, decision: DecisionSummary): void {
     const title =
       decision.reasonCode === 'shorts-disabled'
-        ? 'Shorts are turned off'
-        : `This ${target.isShort ? 'Short' : 'video'} is not on your approved list`;
+        ? `${capitalize(this.player.nouns.short)}s are turned off`
+        : `This ${this.noun(target)} is not on your approved list`;
     this.deps.overlay.showBlocked(title, decision.reason, this.leaveActions());
   }
 
@@ -235,9 +285,10 @@ export class WatchGuard {
   /** Moves past a Short that is not approved, without ever showing it. */
   private skipShort(decision: DecisionSummary): void {
     if (this.skips >= SKIP_LIMIT) {
+      const plural = `${this.player.nouns.short}s`;
       this.deps.overlay.showBlocked(
-        'No approved Shorts nearby',
-        `The last ${String(SKIP_LIMIT)} Shorts were not on your approved list.`,
+        `No approved ${plural} nearby`,
+        `The last ${String(SKIP_LIMIT)} ${plural} were not on your approved list.`,
         [
           {
             label: 'Keep looking',
@@ -258,13 +309,13 @@ export class WatchGuard {
 
   private pressNext(decision: DecisionSummary, pressesLeft: number): void {
     const target = this.current;
-    const button = this.doc.querySelector<HTMLButtonElement>(SHORTS_NEXT_BUTTON_SELECTOR);
-    if (!target || !button || button.disabled || pressesLeft <= 0) {
+    const press = target && pressesLeft > 0 ? this.player.nextControl(target) : null;
+    if (!target || !press) {
       if (target) this.showNotApproved(target, decision);
       return;
     }
-    this.deps.overlay.showPending('Skipping a Short that isn’t approved…');
-    button.click();
+    this.deps.overlay.showPending(`Skipping a ${this.player.nouns.short} that isn’t approved…`);
+    press();
     // If YouTube does not move on (end of the feed, a swallowed click), press once more, then
     // fall back to the card. A new URL bumps the generation and makes this a no-op.
     const generation = this.generation;
@@ -311,7 +362,7 @@ export class WatchGuard {
 
   /** Restarts the main player if the guard paused it, as YouTube's own autoplay would have. */
   private resumePlayback(target: GuardTarget): void {
-    const video = this.doc.querySelector<HTMLVideoElement>(MAIN_VIDEO_SELECTORS[target.isShort ? 'shorts' : 'watch']);
+    const video = this.player.mainVideo(target);
     const resume = video !== null && video.paused && this.pausedByGuard.has(video);
     this.pausedByGuard.clear();
     if (resume) video.play().catch(() => undefined);
@@ -319,11 +370,18 @@ export class WatchGuard {
 
   private readonly onPlay = (event: Event): void => {
     if (!this.enabled || !(event.target instanceof HTMLMediaElement)) return;
-    const target = guardTarget(this.doc.location);
+    const media = event.target;
+    const target = this.player.target(this.doc.location);
+    const allowed = target !== null && this.state === 'allowed' && this.current?.videoId === target.videoId;
+    if (this.player.mayPlay) {
+      if (this.player.mayPlay(media, allowed)) return;
+      this.pause(media);
+      if (target) this.check();
+      return;
+    }
     if (!target) return; // feed pages: hover previews belong to items that are already allowed
-    const allowed = this.state === 'allowed' && this.current?.videoId === target.videoId;
     if (!allowed) {
-      this.pause(event.target);
+      this.pause(media);
       this.check();
     }
   };

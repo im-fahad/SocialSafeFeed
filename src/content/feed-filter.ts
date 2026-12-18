@@ -8,12 +8,33 @@
  * couple of times with backoff.
  */
 import { CONTENT_TIMING, LIMITS } from '../shared/constants';
-import type { ChannelRef, DecisionSummary, FinalDecision, PageStats, VideoMetadata } from '../shared/types';
+import type { DecisionSummary, FinalDecision, PageStats, VideoMetadata } from '../shared/types';
 import { LruMap } from '../shared/utils/async';
 import { metadataHash } from '../shared/utils/youtube';
 import { STATE_ATTR, VIDEO_ATTR } from './css';
 import { ExtensionGoneError } from './messaging';
-import { extractItem, findVideoId, pageChannel } from './video-extractor';
+import { youtubeItems } from './video-extractor';
+
+export type ItemKind = 'video' | 'unsupported' | 'incomplete';
+
+export interface Extraction {
+  kind: ItemKind;
+  meta: VideoMetadata | null;
+}
+
+/** How one site's items are read. */
+export interface ItemAdapter {
+  /**
+   * Metadata of an item element.
+   * - "unsupported": not a single video (playlist, channel card, post) → hidden.
+   * - "incomplete": not hydrated yet (no video id) → stays pending; re-checked later.
+   */
+  extract(el: Element): Extraction;
+  /** The video the element shows right now, read straight from its markup (recycle check). */
+  idOf(el: Element): string | null;
+  /** In-app navigation happened: drop anything cached about the page. */
+  invalidate?(): void;
+}
 
 export type DomState = 'pending' | 'allowed' | 'blocked' | 'unknown' | 'error';
 
@@ -38,6 +59,8 @@ export interface FeedFilterDeps {
   onRulesMismatch(): void;
   onExtensionGone(): void;
   onStatsChanged(): void;
+  /** The site's items; YouTube when omitted. */
+  items?: ItemAdapter;
   root?: Document;
   now?: () => number;
 }
@@ -69,13 +92,14 @@ export class FeedFilter {
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private flushDueAt = 0;
   private readonly io: IntersectionObserver | null;
-  private pageChannelCache: { path: string; channel: ChannelRef | null } | null = null;
   private readonly doc: Document;
+  private readonly items: ItemAdapter;
   private readonly now: () => number;
   batchTimeoutMs = 15_000;
 
   constructor(private readonly deps: FeedFilterDeps) {
     this.doc = deps.root ?? document;
+    this.items = deps.items ?? youtubeItems(this.doc);
     this.now = deps.now ?? Date.now;
     this.io =
       typeof IntersectionObserver === 'function'
@@ -115,13 +139,7 @@ export class FeedFilter {
   }
 
   invalidatePageContext(): void {
-    this.pageChannelCache = null;
-  }
-
-  private currentPageChannel(): ChannelRef | null {
-    const path = this.doc.location.pathname;
-    if (this.pageChannelCache?.path !== path) this.pageChannelCache = { path, channel: pageChannel(this.doc) };
-    return this.pageChannelCache.channel;
+    this.items.invalidate?.();
   }
 
   // ------------------------------------------------------------ processing
@@ -134,8 +152,7 @@ export class FeedFilter {
   syncCheck(el: Element): boolean {
     const vid = el.getAttribute(VIDEO_ATTR);
     if (!vid || getState(el) === 'pending') return false;
-    const { videoId } = findVideoId(el);
-    if (videoId === vid) return false;
+    if (this.items.idOf(el) === vid) return false;
     setState(el, 'pending');
     el.removeAttribute(VIDEO_ATTR);
     const t = this.tracked.get(el);
@@ -150,7 +167,7 @@ export class FeedFilter {
       t = { key: null, firstSeenAt: this.now(), retries: 0, retryTimer: null, recheckTimer: null };
       this.tracked.set(el, t);
     }
-    const extraction = extractItem(el, { pageChannel: this.currentPageChannel() });
+    const extraction = this.items.extract(el);
 
     if (extraction.kind === 'unsupported') {
       t.key = 'unsupported';

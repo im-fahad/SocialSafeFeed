@@ -16,13 +16,9 @@ import {
   VIDEO_LINK_SELECTOR,
 } from './selectors';
 import { STATE_ATTR } from './css';
+import type { Extraction, ItemAdapter } from './feed-filter';
 
-export type ItemKind = 'video' | 'unsupported' | 'incomplete';
-
-export interface Extraction {
-  kind: ItemKind;
-  meta: VideoMetadata | null;
-}
+export type { Extraction, ItemKind } from './feed-filter';
 
 const TITLE_ATTR_CANDIDATES = ['#video-title', '#video-title-link', 'h3[title]', 'a[title][href*="/watch?"]', 'a[title][href^="/shorts/"]'];
 const TITLE_TEXT_CANDIDATES = [
@@ -146,6 +142,23 @@ export function extractItem(item: Element, context: { pageChannel: ChannelRef | 
       extraText: cleanText(extraText, LIMITS.extraTextMax),
       isShort,
       source: context.source ?? 'feed',
+    },
+  };
+}
+
+/** YouTube feed, search, sidebar and shelf items. */
+export function youtubeItems(doc: Document = document): ItemAdapter {
+  let cache: { path: string; channel: ChannelRef | null } | null = null;
+  const currentPageChannel = (): ChannelRef | null => {
+    const path = doc.location.pathname;
+    if (cache?.path !== path) cache = { path, channel: pageChannel(doc) };
+    return cache.channel;
+  };
+  return {
+    extract: (el) => extractItem(el, { pageChannel: currentPageChannel() }),
+    idOf: (el) => findVideoId(el).videoId,
+    invalidate: () => {
+      cache = null;
     },
   };
 }
