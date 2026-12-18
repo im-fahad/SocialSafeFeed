@@ -8,6 +8,7 @@ import { LockedError } from '../storage/lock-storage';
 import { loadSettings, onSettingsChanged, updateSettings } from '../storage/settings-storage';
 import { loadUsage, onUsageChanged } from '../storage/usage-storage';
 import type { UsageRecord } from '../shared/limits';
+import { sanitizeProfiles, type ProfilesState } from '../shared/profiles';
 import { emptyStats, sanitizeStats } from '../storage/stats-storage';
 import { lockStore } from './lock';
 
@@ -90,6 +91,35 @@ export function useUsage(): UsageRecord | null {
     };
   }, []);
   return usage;
+}
+
+/**
+ * The stored profiles (read-only here: changes go through the service worker, behind the PIN).
+ * Null while loading.
+ */
+export function useProfiles(): ProfilesState | null {
+  const [state, setState] = useState<ProfilesState | null>(null);
+  useEffect(() => {
+    let alive = true;
+    chrome.storage.local
+      .get(STORAGE_KEYS.profiles)
+      .then((raw) => {
+        if (alive) setState(sanitizeProfiles(raw[STORAGE_KEYS.profiles], Date.now()));
+      })
+      .catch(() => {
+        if (alive) setState(sanitizeProfiles(undefined, Date.now()));
+      });
+    const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
+      const change = changes[STORAGE_KEYS.profiles];
+      if (area === 'local' && change) setState(sanitizeProfiles(change.newValue, Date.now()));
+    };
+    chrome.storage.onChanged.addListener(listener);
+    return () => {
+      alive = false;
+      chrome.storage.onChanged.removeListener(listener);
+    };
+  }, []);
+  return state;
 }
 
 /** The current time, refreshed every minute, so "today" rolls over on pages left open. */

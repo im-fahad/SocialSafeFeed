@@ -16,6 +16,8 @@ export const STORAGE_KEYS = {
   showOnce: 'ysf.showOnce',
   /** Time and Shorts counted today, extra time, and earlier days' totals (src/shared/limits.ts). */
   usage: 'ysf.usage',
+  /** Profiles other than the active one (src/shared/profiles.ts). */
+  profiles: 'ysf.profiles',
 } as const;
 
 export const DB_NAME = 'youtube-safe-feed';

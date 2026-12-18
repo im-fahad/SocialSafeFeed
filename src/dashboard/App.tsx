@@ -1,9 +1,10 @@
 /** Dashboard shell: hash router, sidebar navigation and the master on/off switch. */
 import { useEffect, useId, useSyncExternalStore, type JSX } from 'react';
 import { applyLanguage, msg, t } from '../i18n';
+import { profileLabel } from '../shared/profiles';
 import type { Settings, UiLanguage } from '../shared/types';
 import { Notice, Switch } from '../ui/components';
-import { useSettings } from '../ui/hooks';
+import { useProfiles, useSettings } from '../ui/hooks';
 import { Icon, type IconName } from '../ui/icons';
 import { LockBadge, LockScreen, useLock } from '../ui/lock';
 import { Categories } from './pages/Categories';
@@ -14,7 +15,9 @@ import { Keywords } from './pages/Keywords';
 import { MoreTime } from './pages/MoreTime';
 import { Overview } from './pages/Overview';
 import { Privacy } from './pages/Privacy';
+import { Profiles } from './pages/Profiles';
 import { Protection } from './pages/Protection';
+import { Report } from './pages/Report';
 import { Setup } from './pages/Setup';
 import { ShowOnce } from './pages/ShowOnce';
 import { TimeLimits } from './pages/TimeLimits';
@@ -23,6 +26,7 @@ import type { PageProps } from './pages/shared';
 
 const ROUTES = [
   { id: 'overview', label: msg('Overview'), icon: 'home' },
+  { id: 'report', label: msg('Weekly report'), icon: 'report' },
   { id: 'categories', label: msg('Categories'), icon: 'grid' },
   { id: 'approved', label: msg('Approved channels'), icon: 'check' },
   { id: 'blocked', label: msg('Blocked channels'), icon: 'ban' },
@@ -30,6 +34,7 @@ const ROUTES = [
   { id: 'history', label: msg('Filtering history'), icon: 'clock' },
   { id: 'filtering', label: msg('Filtering'), icon: 'sliders' },
   { id: 'time', label: msg('Time limits'), icon: 'timer' },
+  { id: 'profiles', label: msg('Profiles'), icon: 'users' },
   { id: 'websites', label: msg('Websites'), icon: 'globe' },
   { id: 'protection', label: msg('Lock & protection'), icon: 'key' },
   { id: 'privacy', label: msg('Privacy & AI'), icon: 'lock' },
@@ -126,6 +131,10 @@ function Page({ route, props }: { route: Route; props: PageProps }): JSX.Element
       return <Filtering {...props} />;
     case 'time':
       return <TimeLimits {...props} />;
+    case 'profiles':
+      return <Profiles {...props} />;
+    case 'report':
+      return <Report {...props} />;
     case 'websites':
       return <Websites {...props} />;
     case 'protection':
@@ -146,6 +155,8 @@ export function App(): JSX.Element {
   const route = parseHash(hash);
   const { settings, error, update } = useSettings();
   const lock = useLock();
+  const profiles = useProfiles();
+  const activeProfile = profiles && profiles.profiles.length > 1 ? profiles.profiles.find((p) => p.id === profiles.activeId) : undefined;
   const current = ROUTES.find((r) => r.id === route.id) ?? ROUTES[0];
   // Set before anything below renders, so every t() call on this pass uses the chosen language.
   const lang = settings ? applyLanguage(settings.uiLanguage, document) : null;
@@ -183,6 +194,12 @@ export function App(): JSX.Element {
               onChange={(next) => void update((s) => ({ ...s, enabled: next }))}
             />
           </div>
+        ) : null}
+        {activeProfile ? (
+          <a className="profile-chip small" href="#profiles">
+            <Icon name="users" size={14} />
+            <span>{t('Profile: {name}', { name: profileLabel(activeProfile) })}</span>
+          </a>
         ) : null}
         <LockBadge store={lock.store} status={lock.status} />
         <nav aria-label={t('Dashboard')}>

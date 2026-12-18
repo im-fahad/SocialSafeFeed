@@ -49,6 +49,22 @@ body {
   gap: 8px;
 }
 
+.profile-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-line .select {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-line .notice {
+  flex-basis: 100%;
+}
+
 .popup-section {
   display: grid;
   gap: 10px;

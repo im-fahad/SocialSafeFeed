@@ -48,6 +48,16 @@ export class UsageTracker {
     return this.update((_usage, now) => emptyUsage(now));
   }
 
+  /**
+   * Runs work that reads and writes the usage record itself (switching profiles) between queued
+   * updates, so no tick lands in the wrong profile.
+   */
+  exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(work);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
   private update(mutate: (usage: UsageRecord, now: number) => UsageRecord): Promise<UsageRecord> {
     const run = this.queue.then(async () => {
       const now = this.now();

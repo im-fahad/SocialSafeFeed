@@ -16,12 +16,24 @@ export function categoryName(id: string): string {
   return isCategoryId(id) ? t(categoryLabel(id)) : id;
 }
 
-export function CategoryBars({ byCategory }: { byCategory: Readonly<Record<string, number>> }): JSX.Element {
+/**
+ * `of` says what the shares are of: every scanned video (the overview) or the videos shown
+ * (the weekly report).
+ */
+export function CategoryBars({
+  byCategory,
+  of = 'scanned',
+  empty,
+}: {
+  byCategory: Readonly<Record<string, number>>;
+  of?: 'scanned' | 'shown';
+  empty?: string;
+}): JSX.Element {
   const [active, setActive] = useState<string | null>(null);
   const sorted = Object.entries(byCategory)
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1]);
-  if (sorted.length === 0) return <p className="muted">{t('Nothing scanned yet. Browse YouTube and categories appear here.')}</p>;
+  if (sorted.length === 0) return <p className="muted">{empty ?? t('Nothing scanned yet. Browse YouTube and categories appear here.')}</p>;
 
   const head = sorted.slice(0, MAX_ROWS);
   const tail = sorted.slice(MAX_ROWS).reduce((sum, [, n]) => sum + n, 0);
@@ -30,7 +42,7 @@ export function CategoryBars({ byCategory }: { byCategory: Readonly<Record<strin
   const max = Math.max(...rows.map(([, n]) => n), 1);
 
   return (
-    <ul className="bar-list" aria-label={t('Videos scanned by category')}>
+    <ul className="bar-list" aria-label={of === 'shown' ? t('Videos shown by category') : t('Videos scanned by category')}>
       {rows.map(([id, n]) => (
         <li
           key={id}
@@ -41,14 +53,20 @@ export function CategoryBars({ byCategory }: { byCategory: Readonly<Record<strin
           <span className="bar-label">
             {categoryName(id)}
             <span className="visually-hidden">
-              {t(': {n} videos, {share} of all scanned', { n: formatCount(n), share: formatPercent(n, total) })}
+              {of === 'shown'
+                ? t(': {n} videos, {share} of all shown', { n: formatCount(n), share: formatPercent(n, total) })
+                : t(': {n} videos, {share} of all scanned', { n: formatCount(n), share: formatPercent(n, total) })}
             </span>
           </span>
           <span className="bar-track" aria-hidden="true">
             {/* Leave room at the tip for the count label. */}
             <span className="bar-fill" style={{ width: `max(2px, calc((100% - 72px) * ${(n / max).toFixed(4)}))` }} />
             <span className="bar-value">{formatCount(n)}</span>
-            {active === id ? <span className="bar-tip">{t('{share} of scanned', { share: formatPercent(n, total) })}</span> : null}
+            {active === id ? (
+              <span className="bar-tip">
+                {of === 'shown' ? t('{share} of shown', { share: formatPercent(n, total) }) : t('{share} of scanned', { share: formatPercent(n, total) })}
+              </span>
+            ) : null}
           </span>
         </li>
       ))}

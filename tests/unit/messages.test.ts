@@ -244,3 +244,25 @@ describe('time limit messages', () => {
     expect(validateRuntimeRequest({ type: 'end-more-time', extra: 1 })).toEqual({ type: 'end-more-time' });
   });
 });
+
+describe('profile messages', () => {
+  it('accepts profile changes only from extension pages, with real profile ids', () => {
+    const create = validateRuntimeRequest({ type: 'profile-create', name: 'Sara', start: 'fresh' });
+    expect(create).toEqual({ type: 'profile-create', name: 'Sara', start: 'fresh' });
+    expect(create && isAdminRequest(create)).toBe(true);
+    expect(create && isContentRequest(create)).toBe(false);
+    expect(validateRuntimeRequest({ type: 'profile-create', name: 'Sara', start: 'anything' })).toEqual({
+      type: 'profile-create',
+      name: 'Sara',
+      start: 'copy',
+    });
+    expect(validateRuntimeRequest({ type: 'profile-create', name: 'x'.repeat(201), start: 'copy' })).toBeNull();
+    expect(validateRuntimeRequest({ type: 'profile-rename', id: 'p2', name: 'Omar' })).toEqual({ type: 'profile-rename', id: 'p2', name: 'Omar' });
+    for (const type of ['profile-switch', 'profile-delete', 'profile-rename'] as const) {
+      expect(validateRuntimeRequest({ type, id: '../p1', name: 'x' })).toBeNull();
+      expect(validateRuntimeRequest({ type, id: 2, name: 'x' })).toBeNull();
+    }
+    expect(validateRuntimeRequest({ type: 'profile-switch', id: 'p3' })).toEqual({ type: 'profile-switch', id: 'p3' });
+    expect(validateRuntimeRequest({ type: 'profiles-list', extra: true })).toEqual({ type: 'profiles-list' });
+  });
+});

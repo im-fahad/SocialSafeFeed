@@ -21,6 +21,8 @@ const PATHS = {
   download: 'M8 2.5v8M4.5 7 8 10.5 11.5 7M2.5 13.5h11',
   users: 'M6 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM1.5 13.5c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4M11 3a2.3 2.3 0 0 1 0 4.4M12.5 9.7c1.3.5 2 1.8 2 3.8',
   timer: 'M8 14.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11ZM8 6v3.5M6 1.5h4M12.2 4.3l1.1-1.1',
+  report: 'M3.5 1.5h6l3 3v10h-9zM9.5 1.5v3h3M5.5 12V9.5M8 12V7.5M10.5 12v-3.5',
+  print: 'M4.5 6V2h7v4M4.5 11.5h-2V6h11v5.5h-2M4.5 9.5h7v4h-7z',
 } as const;
 
 export type IconName = keyof typeof PATHS;

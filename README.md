@@ -63,6 +63,7 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 | Page              | What it does                                                                                                                                                            |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview          | Totals, items hidden today, the last 7 days (chart and table), category distribution, recent activity. Also opens [Quick setup](#quick-setup)                           |
+| Weekly report     | The last 7 days for a parent: time, Shorts and reels, shown and hidden, topics, hidden reasons and channels. Printable. See [Weekly report](#weekly-report)              |
 | Categories        | 27 categories in seven sections, with "Approve all" and "Turn all off" per section, plus extra words per category. See [Categories](#categories)                     |
 | Approved channels | Channels that count towards a chosen category, plus ready-made channel packs. **Approval never skips the safety checks**. See [Channel packs](#channel-packs)          |
 | Blocked channels  | Channels that are always hidden                                                                                                                                         |
@@ -70,6 +71,7 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 | History           | Each checked video with its decision and reason. You can approve or block the channel from here                                                                         |
 | Filtering         | Strictness (standard, strict, maximum); music and dance filters; thumbnail check and image model; Shorts mode; YouTube Restricted Mode; re-check all videos; reset                      |
 | Time limits       | Daily time limit, bedtime, and a daily cap on Shorts and reels, with today's usage. See [Time limits](#time-limits)                                                    |
+| Profiles          | One set of rules and time limits per child, switched with the parent PIN. See [Profiles](#profiles)                                                                     |
 | Websites          | Turn Facebook filtering on or off; add or remove other websites to filter. See [Facebook and other websites](#facebook-and-other-websites)                              |
 | Lock & protection | Set, change or remove the parent PIN; how long it stays unlocked; Chrome policy files. See [Parent PIN and protection](#parent-pin-and-protection)                      |
 | Privacy & AI      | History retention, export and import settings, delete data, optional AI review                                                                                          |
@@ -366,6 +368,31 @@ Set under **Settings → Time limits**. Every limit is off by default.
 
 **How it is enforced:** the background worker keeps one usage record: today's seconds, the ids of the Shorts and reels watched today, and any extra time. It is the only writer, and it queues writes so tabs never overwrite each other. Each tab reads the settings and the usage record from storage and decides for itself, so a tab stays closed even while the background worker sleeps. Tabs report counted time every 15 seconds, at most 30 seconds at a time.
 
+## Profiles
+
+For children who share one Chrome profile. Set under **Settings → Profiles**.
+
+- Each profile has its own categories, channels, keyword rules, filters, Shorts mode, Restricted Mode and time limits. Time used and Shorts watched are counted per profile.
+- The parent PIN, the interface language, the history and its retention, the AI review settings and the websites list are the same in every profile.
+- A new profile starts as a copy of the current one, or from the strict defaults. A fresh profile asks for [Quick setup](#quick-setup) when you switch to it.
+- Adding, renaming, deleting and switching need the parent PIN. The profile in use cannot be deleted. There can be up to 6 profiles.
+- When there are two or more, the profile in use is shown in the settings sidebar and in the toolbar popup. After unlocking, the popup can switch profiles.
+
+**How it works:** the profile in use is stored as the normal settings and usage record, so the filter, the time-limit guard and the content scripts work exactly as before. The other profiles are stored in one more local key. A switch moves the live settings and usage into the profile being left and loads the other one, in a single storage write, queued with the usage tracker so no counted time lands in the wrong profile. Open tabs pick up the new rules at once.
+
+## Weekly report
+
+**Settings → Weekly report** (also linked from the Overview) shows the last 7 days:
+
+- Time on videos, the daily average, Shorts and reels, and videos shown and hidden, each compared with the week before.
+- A table and a chart per day.
+- Time per profile, when there is more than one.
+- The topics of the videos shown, why videos were hidden, and the channels shown and hidden most.
+
+**Print or save as PDF** prints the report without the sidebar, always in light colours.
+
+The report is built in the settings page from what is already stored on this computer. Nothing is sent anywhere, and nothing new is kept for it. Time comes from each profile's usage record (14 days kept). Shown and hidden counts come from the statistics, which count every profile together. Topics, reasons and channels come from the filtering history, so they cover only what the history keeps: with history set to 1 day or none, the page says so. These are videos that appeared in feeds and searches, not videos that were watched.
+
 ## Privacy and permissions
 
 **Permissions:**
@@ -394,6 +421,8 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 - Exported settings never include your API key, your cloud consent, or the parent PIN.
 - "Show once" grants are kept in session storage, so they disappear when Chrome closes.
 - Time limits keep only today's watching time, the ids of today's Shorts and reels, and one total per day for the last 14 days, all in local storage. They are not sent anywhere, and "Delete all data" clears them.
+- Profiles keep a name and a copy of the settings and usage per profile, in local storage. "Delete all data" clears their usage too.
+- The weekly report is computed in the settings page from data already stored. It keeps and sends nothing.
 - The extension never runs remote code, never inserts page HTML, and uses a strict content security policy. The build fails if a bundle contains `eval`, `new Function`, or remote scripts.
 
 ## Development
@@ -436,6 +465,16 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
   - the usage tracker queueing writes and recovering after a failed one;
   - checking the messages and keeping them to YouTube and Facebook;
   - only 15, 30 or 60 extra minutes accepted.
+- Profiles:
+  - cleaning names, unique names (the main profile's label included) and at most 6 profiles;
+  - reading stored profiles that are broken, duplicated or too many;
+  - a fresh profile with the defaults and Quick setup pending, and a copy that shares no objects with the original;
+  - the shared settings following the live ones in every profile;
+  - switching back and forth with each profile's settings and time kept;
+  - never deleting the profile in use;
+  - the background store: one write per switch, a tick queued during a switch counted in exactly one profile, errors leaving storage as it was, and clearing usage;
+  - checking the profile messages.
+- The weekly report: the 7 days and the 7 before (across month ends), time and Shorts added up from every profile, a profile last used yesterday, topics, hidden reasons and top channels from this week's history only, and empty storage.
 
 `tests/integration`:
 
@@ -480,12 +519,12 @@ src/
   rules/        categories (terms, known channels, exclusions), Bangla terms (bangla.ts), channel packs (channel-packs.ts), setup profiles (presets.ts), built-in blocked terms
   i18n/         interface language: t() and msg(), and the Bangla dictionary (bn.ts)
   classifier/   keyword, risk, category, thumbnail and AI classifiers; policy.ts (the decision rules); the engine
-  background/   service worker: message handling, caching, statistics, oEmbed, thumbnails, the image model runtime (TensorFlow.js), AI setup
+  background/   service worker: message handling, caching, statistics, oEmbed, thumbnails, the image model runtime (TensorFlow.js), AI setup, usage tracker, profile store
   content/      content script: stylesheet, selectors, metadata extraction, feed filter, watch guard, observer, empty-page notice, time-limit guard (limit-guard.ts)
     facebook/   Facebook: selectors, tile reading, stylesheet, observer, player check
     web/        websites you add: YouTube embed detection, stylesheet
     embed/      inside a YouTube embed on a website you add: hides end screens, holds autoplay
-  shared/       types, settings, message validation, time-limit rules (limits.ts)
+  shared/       types, settings, message validation, time-limit rules (limits.ts), profiles (profiles.ts), the weekly report (report.ts)
   storage/      settings and usage (chrome.storage), history and API key (IndexedDB), statistics
   popup/, dashboard/, ui/   React pages and shared components
 models/         the on-device image model (NSFWJS MobileNetV2) and its licence
@@ -551,5 +590,7 @@ So a YouTube redesign shows up as missing videos, never as unfiltered ones. The 
 - **Time limits are per browser.** Time on the YouTube or Facebook apps, other browsers, or other Chrome profiles is not counted, and YouTube embeds on websites you added are not limited. Use the Chrome policies to block other profiles and Guest windows.
 - **Time is sampled every 5 seconds** and reported every 15, so a tab closed right after a report can lose up to 15 seconds. Changing the computer's clock can shift bedtime and the start of a new day.
 - **Facebook time limits** were tested in jsdom, not on live Facebook.
+- **Profiles are not accounts.** Switching needs the PIN, but nothing tells which child is at the computer. The profile in use stays until a parent switches. Statistics and history are shared by all profiles, so the report's shown and hidden counts, topics and channels cover every profile together; only time and Shorts are per profile.
+- **The weekly report** covers this browser only, and its topics and channels are limited to what the filtering history keeps (7 days by default).
 - **Statistics with history set to "none":** a video may be counted again on the same day after Chrome restarts the background worker.
 - **Chrome built-in AI** may not be available from an extension's background worker on every Chrome version. The page then shows it as unavailable, and the rules work alone.

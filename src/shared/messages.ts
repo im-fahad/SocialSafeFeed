@@ -8,6 +8,7 @@ import type { AiAvailability, AiVerdict } from '../classifier/classifier.interfa
 import type { HistoryQuery } from '../storage/classification-storage';
 import { LIMITS } from './constants';
 import { LIMIT_OPTIONS, MAX_TICK_SECONDS, type ExtraMinutes } from './limits';
+import { isProfileId, type ProfileList, type ProfileStart } from './profiles';
 import type {
   AiProviderId,
   DecisionSummary,
@@ -65,7 +66,13 @@ export type AdminRequest =
   | { type: 'grant-show-once'; videoId: string; isShort: boolean; pin: string; tabId: number | null }
   /** Extra time today, checked against the PIN (if one is set). */
   | { type: 'grant-more-time'; minutes: ExtraMinutes; pin: string; tabId: number | null }
-  | { type: 'end-more-time' };
+  | { type: 'end-more-time' }
+  | { type: 'profiles-list' }
+  /** The name is cleaned and checked in the service worker. */
+  | { type: 'profile-create'; name: string; start: ProfileStart }
+  | { type: 'profile-rename'; id: string; name: string }
+  | { type: 'profile-delete'; id: string }
+  | { type: 'profile-switch'; id: string };
 
 export type RuntimeRequest = ContentRequest | AdminRequest;
 
@@ -120,6 +127,11 @@ export interface ResponseMap {
   'request-more-time': null;
   'grant-more-time': { ok: boolean; message: string };
   'end-more-time': null;
+  'profiles-list': ProfileList;
+  'profile-create': ProfileList;
+  'profile-rename': ProfileList;
+  'profile-delete': ProfileList;
+  'profile-switch': ProfileList;
 }
 
 export type Envelope<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -165,6 +177,11 @@ const ADMIN_TYPE_TABLE: Readonly<Record<AdminRequest['type'], true>> = {
   'grant-show-once': true,
   'grant-more-time': true,
   'end-more-time': true,
+  'profiles-list': true,
+  'profile-create': true,
+  'profile-rename': true,
+  'profile-delete': true,
+  'profile-switch': true,
 };
 const CONTENT_TYPES: ReadonlySet<string> = new Set(Object.keys(CONTENT_TYPE_TABLE));
 const ADMIN_TYPES: ReadonlySet<string> = new Set(Object.keys(ADMIN_TYPE_TABLE));
@@ -300,6 +317,19 @@ function validateAdminRequest(r: Record<string, unknown>): AdminRequest | null {
       const minutes = r['minutes'];
       return isExtraMinutes(minutes) && pin.length <= 16 ? { type: 'grant-more-time', minutes, pin, tabId: tabIdOf(r['tabId']) } : null;
     }
+    case 'profile-create': {
+      const name = str(r['name']);
+      const start = r['start'] === 'fresh' ? 'fresh' : 'copy';
+      return name.length <= 200 ? { type: 'profile-create', name, start } : null;
+    }
+    case 'profile-rename': {
+      const name = str(r['name']);
+      return isProfileId(r['id']) && name.length <= 200 ? { type: 'profile-rename', id: r['id'], name } : null;
+    }
+    case 'profile-delete':
+    case 'profile-switch':
+      return isProfileId(r['id']) ? { type: r['type'], id: r['id'] } : null;
+    case 'profiles-list':
     case 'clear-history':
     case 'reset-stats':
     case 'clear-all-data':

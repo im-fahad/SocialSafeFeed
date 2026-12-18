@@ -37,6 +37,7 @@ import { SiteScripts, chromePermissionCheck } from './site-scripts';
 import { StatsAccumulator } from './stats-accumulator';
 import { TfImageModel } from './image-model-runtime';
 import { FetchThumbnailSource } from './thumbnail-loader';
+import { ProfileManager } from './profile-manager';
 import { UsageTracker } from './usage-tracker';
 
 const area = chromeLocalArea();
@@ -47,6 +48,7 @@ const thumbnails = new PixelThumbnailAnalyzer(new FetchThumbnailSource(), imageM
 const aiFactory = new AiProviderFactory(area);
 const lock = new LockStore();
 const usage = new UsageTracker(area);
+const profiles = new ProfileManager(area, usage);
 
 async function readGrants(): Promise<Record<string, number>> {
   const raw = await chrome.storage.session.get(STORAGE_KEYS.showOnce);
@@ -254,7 +256,24 @@ async function aiTest(): Promise<AiTestResult> {
 }
 
 /** Admin requests that change or delete data need the parent PIN (when one is set). */
-const LOCKED_ADMIN = new Set<AdminRequest['type']>(['clear-history', 'reset-stats', 'clear-all-data', 'set-api-key', 'clear-api-key', 'end-more-time']);
+const LOCKED_ADMIN = new Set<AdminRequest['type']>([
+  'clear-history',
+  'reset-stats',
+  'clear-all-data',
+  'set-api-key',
+  'clear-api-key',
+  'end-more-time',
+  'profile-create',
+  'profile-rename',
+  'profile-delete',
+  'profile-switch',
+]);
+
+/** Profile errors are shown to the parent as they are: write them in the interface language. */
+async function inLanguage<T>(work: () => Promise<T>): Promise<T> {
+  applyLanguage(await loadSettings(area).then((s) => s.uiLanguage, () => 'auto' as const));
+  return work();
+}
 
 async function handleAdmin(request: AdminRequest): Promise<AnyResponse> {
   if (LOCKED_ADMIN.has(request.type)) await lock.assertCanEdit();
@@ -268,7 +287,7 @@ async function handleAdmin(request: AdminRequest): Promise<AnyResponse> {
       await stats.reset();
       return null;
     case 'clear-all-data':
-      await Promise.all([service.clearHistory(), stats.reset(), clearApiKey(), usage.clear()]);
+      await Promise.all([service.clearHistory(), stats.reset(), clearApiKey(), usage.clear(), profiles.clearUsage()]);
       aiFactory.invalidate();
       return null;
     case 'ai-status':
@@ -296,6 +315,16 @@ async function handleAdmin(request: AdminRequest): Promise<AnyResponse> {
     case 'end-more-time':
       await usage.endExtraTime();
       return null;
+    case 'profiles-list':
+      return profiles.list();
+    case 'profile-create':
+      return inLanguage(() => profiles.create(request.name, request.start));
+    case 'profile-rename':
+      return inLanguage(() => profiles.rename(request.id, request.name));
+    case 'profile-delete':
+      return inLanguage(() => profiles.remove(request.id));
+    case 'profile-switch':
+      return inLanguage(() => profiles.switchTo(request.id));
   }
 }
 

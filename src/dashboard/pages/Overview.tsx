@@ -46,11 +46,16 @@ export function Overview({ settings, update, navigate }: PageProps): JSX.Element
             : t('Filtering is off. YouTube is not being filtered right now.')
         }
         actions={
-          settings.setupDone ? (
-            <button type="button" className="btn" onClick={() => navigate('setup')}>
-              {t('Quick setup')}
+          <div className="button-row">
+            <button type="button" className="btn" onClick={() => navigate('report')}>
+              {t('Weekly report')}
             </button>
-          ) : null
+            {settings.setupDone ? (
+              <button type="button" className="btn" onClick={() => navigate('setup')}>
+                {t('Quick setup')}
+              </button>
+            ) : null}
+          </div>
         }
       />
 

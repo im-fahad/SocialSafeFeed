@@ -888,3 +888,67 @@ body {
 .field.fit {
   justify-items: start;
 }
+
+/* ---------------------------------------------------------------- profiles & report */
+
+.report {
+  display: grid;
+  gap: 16px;
+}
+
+.data-table tbody tr:last-child th {
+  border-bottom: none;
+}
+
+.button-row.end {
+  justify-content: flex-end;
+}
+
+.profile-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.profile-chip:hover {
+  background: var(--accent-wash);
+}
+
+.data-table tfoot th,
+.data-table tfoot td {
+  border-top: 1px solid var(--axis);
+  border-bottom: none;
+}
+
+.data-table tbody th {
+  font-weight: 400;
+  color: var(--ink);
+  font-size: inherit;
+}
+
+@media print {
+  .sidebar,
+  .no-print,
+  .chart-toolbar button {
+    display: none !important;
+  }
+
+  .layout {
+    display: block;
+  }
+
+  .main {
+    max-width: none;
+    padding: 0;
+  }
+
+  .card {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+}

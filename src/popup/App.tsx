@@ -1,12 +1,14 @@
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useId, useState, type JSX } from 'react';
 import { applyLanguage, msg, t } from '../i18n';
 import { APPROVABLE_CATEGORIES, CATEGORY_GROUPS, categoriesInGroup } from '../rules/categories';
-import type { TabRequest } from '../shared/messages';
+import { sendRequest, type TabRequest } from '../shared/messages';
+import { profileLabel, type ProfilesState } from '../shared/profiles';
+import { errorMessage } from '../shared/utils/async';
 import type { PageStats, ShortsMode, Strictness } from '../shared/types';
 import { localDay } from '../shared/utils/async';
 import { Notice, Segmented, Switch } from '../ui/components';
 import { formatCount } from '../ui/format';
-import { hiddenCount, useNow, useSettings, useStats } from '../ui/hooks';
+import { hiddenCount, useNow, useProfiles, useSettings, useStats } from '../ui/hooks';
 import { Icon } from '../ui/icons';
 import { LockBadge, UnlockForm, useLock } from '../ui/lock';
 
@@ -47,8 +49,53 @@ function usePageStats(): PageStats | null {
   return stats;
 }
 
+/** Which profile is in use; a parent who unlocked the popup can switch here. */
+function ProfileLine({ profiles, locked }: { profiles: ProfilesState; locked: boolean }): JSX.Element {
+  const id = useId();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const active = profiles.profiles.find((p) => p.id === profiles.activeId);
+  const name = active ? profileLabel(active) : '';
+
+  const switchTo = async (next: string): Promise<void> => {
+    setBusy(true);
+    try {
+      await sendRequest({ type: 'profile-switch', id: next });
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="profile-line">
+      <Icon name="users" size={14} />
+      {locked ? (
+        <span className="small">{t('Profile: {name}', { name })}</span>
+      ) : (
+        <>
+          <label className="small muted" htmlFor={id}>
+            {t('Profile')}
+          </label>
+          <select id={id} className="select small" value={profiles.activeId} disabled={busy} onChange={(e) => void switchTo(e.target.value)}>
+            {profiles.profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {profileLabel(p)}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      {error ? <Notice tone="error">{error}</Notice> : null}
+    </div>
+  );
+}
+
 export function App(): JSX.Element {
   const { settings, error, update } = useSettings();
+  const profiles = useProfiles();
   const stats = useStats();
   const now = useNow();
   const page = usePageStats();
@@ -95,6 +142,8 @@ export function App(): JSX.Element {
           <LockBadge store={lock.store} status={lock.status} />
         )
       ) : null}
+
+      {profiles && profiles.profiles.length > 1 ? <ProfileLine profiles={profiles} locked={locked} /> : null}
 
       {enabled ? (
         <div className="mode-line">
