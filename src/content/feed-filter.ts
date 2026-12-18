@@ -160,6 +160,22 @@ export class FeedFilter {
     return true;
   }
 
+  /**
+   * The element is no longer an item (Facebook cards come and go with the markup): drop its
+   * state, and make sure a decision still on its way can never be applied to it.
+   */
+  forget(el: Element): void {
+    const t = this.tracked.get(el);
+    if (t) {
+      if (t.retryTimer) clearTimeout(t.retryTimer);
+      if (t.recheckTimer) clearTimeout(t.recheckTimer);
+      this.tracked.delete(el);
+    }
+    this.io?.unobserve(el);
+    el.removeAttribute(STATE_ATTR);
+    el.removeAttribute(VIDEO_ATTR);
+  }
+
   process(el: Element): void {
     if (!this.enabled || !el.isConnected) return;
     let t = this.tracked.get(el);

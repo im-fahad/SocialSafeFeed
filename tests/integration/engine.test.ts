@@ -206,6 +206,23 @@ describe('AI stage', () => {
     expect(out.result.category).toBe('news');
   });
 
+  it('never sends Facebook items to a cloud AI, but lets on-device AI review them', async () => {
+    const facebookItem = { ...VAGUE, videoId: 'fb:1888637352331132', source: 'facebook-feed' as const };
+    const cloud = Object.assign(new FakeAi(verdict({ category: 'education', confidence: 0.95 })), { onDevice: false });
+    const fromCloud = await withAi(cloud).classify(facebookItem);
+    expect(cloud.calls).toBe(0);
+    expect(fromCloud.result.decision).toBe('UNKNOWN');
+
+    const onDevice = new FakeAi(verdict({ category: 'education', confidence: 0.95 }));
+    const fromDevice = await withAi(onDevice).classify(facebookItem);
+    expect(onDevice.calls).toBe(1);
+    expect(fromDevice.result.decision).toBe('ALLOWED');
+
+    // YouTube videos still go to the cloud AI the user consented to.
+    await withAi(cloud).classify(VAGUE);
+    expect(cloud.calls).toBe(1);
+  });
+
   it('sends only title, channel name, description and the Short flag', async () => {
     const ai = new FakeAi();
     await withAi(ai).classify({ ...VAGUE, description: 'desc', channel: { name: 'Some Channel', handle: '@some', id: 'UC1234567890123456789012' } });

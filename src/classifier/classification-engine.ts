@@ -20,7 +20,7 @@ import type {
 } from '../shared/types';
 import { errorMessage, withTimeout } from '../shared/utils/async';
 import { round2 } from '../shared/utils/matcher';
-import { hasThumbnailSource } from '../shared/utils/platform';
+import { hasThumbnailSource, platformOfId } from '../shared/utils/platform';
 import { CategoryClassifier } from './category-classifier';
 import {
   prepareVideo,
@@ -142,8 +142,11 @@ export class ClassificationEngine {
     }
     if (decision.decision === 'BLOCKED') return this.finish(run, decision);
 
+    // Cloud AI consent covers YouTube videos only: Facebook and website items never leave the
+    // device (on-device AI may still review them).
+    const aiAllowedHere = this.deps.ai !== null && (this.deps.ai.onDevice || platformOfId(meta.videoId) === 'youtube');
     const aiEligible =
-      this.deps.ai !== null &&
+      aiAllowedHere &&
       (decision.decision === 'UNKNOWN' || (settings.ai.mode === 'verify-all' && decision.reasonCode !== 'allowed-keyword'));
 
     const afterThumbnail = await this.thumbnailStage(run, decision, aiEligible);
