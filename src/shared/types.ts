@@ -125,6 +125,8 @@ export interface ApprovedChannel {
   /** Approval contributes a category signal; it never bypasses safety checks. */
   category: ApprovableCategoryId;
   addedAt: number;
+  /** The channel pack that added it (src/rules/channel-packs.ts), so the pack can be removed again. */
+  pack?: string;
 }
 
 export interface BlockedChannel {

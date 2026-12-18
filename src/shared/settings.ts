@@ -12,6 +12,7 @@ import {
   type ApprovableCategoryId,
 } from '../rules/categories';
 import { channelKey, normalizeChannelId, normalizeHandle } from '../rules/channel-identity';
+import { isChannelPackId } from '../rules/channel-packs';
 import { BUILT_IN_RULES_HASH } from '../rules/fingerprint';
 import { AI_DAILY_LIMIT, ANTHROPIC_MODELS, DEFAULT_ANTHROPIC_MODEL, ENGINE_VERSION, LIMITS } from './constants';
 import { MAX_CUSTOM_SITES, normalizeSiteHost } from './sites';
@@ -122,7 +123,8 @@ function sanitizeApproved(raw: unknown): ApprovedChannel[] {
     const category = typeof item['category'] === 'string' && isApprovableCategory(item['category']) ? item['category'] : null;
     if (!category) continue;
     seen.add(base.key);
-    out.push({ ...base, category, addedAt: pickTimestamp(item['addedAt']) });
+    const pack = isChannelPackId(item['pack']) ? { pack: item['pack'] } : {};
+    out.push({ ...base, category, addedAt: pickTimestamp(item['addedAt']), ...pack });
     if (out.length >= LIMITS.channelsPerList) break;
   }
   return out;

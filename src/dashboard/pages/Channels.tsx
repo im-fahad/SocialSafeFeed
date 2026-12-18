@@ -3,8 +3,18 @@
  * an approved channel still goes through the full safety checks.
  */
 import { useState, type SubmitEvent, type JSX } from 'react';
-import { categoryName, t } from '../../i18n';
+import { categoryName, locale, t } from '../../i18n';
 import { isApprovableCategory, type ApprovableCategoryId } from '../../rules/categories';
+import {
+  CHANNEL_PACKS,
+  PACKS_VERIFIED_ON,
+  addPack,
+  packCategories,
+  packProgress,
+  removePack,
+  type AddPackResult,
+  type ChannelPack,
+} from '../../rules/channel-packs';
 import { channelKey, channelMatches, parseChannelInput } from '../../rules/channel-identity';
 import { LIMITS } from '../../shared/constants';
 import type { ApprovedChannel, BlockedChannel, ChannelRef, Settings } from '../../shared/types';
@@ -75,6 +85,112 @@ function ChannelLookup({ settings }: { settings: Settings }): JSX.Element {
       />
       {status ? <div className="small muted" aria-live="polite">{status}</div> : null}
     </div>
+  );
+}
+
+/** " · Science & curiosity pack" for an approved entry a channel pack added. */
+function packNote(c: ApprovedChannel | BlockedChannel): string {
+  if (!('pack' in c)) return '';
+  const pack = CHANNEL_PACKS.find((p) => p.id === c.pack);
+  return pack ? ` · ${t('{pack} pack', { pack: t(pack.label) })}` : '';
+}
+
+function describeAdd(r: AddPackResult): string {
+  return [
+    r.added === 1 ? t('1 channel approved.') : t('{n} channels approved.', { n: r.added }),
+    r.turnedOn.length > 0 ? t('Turned on: {list}.', { list: r.turnedOn.map(categoryName).join(', ') }) : '',
+    r.alreadyApproved > 0 ? t('{n} were already approved.', { n: r.alreadyApproved }) : '',
+    r.skippedBlocked > 0 ? t('{n} skipped because you blocked them.', { n: r.skippedBlocked }) : '',
+    r.skippedFull > 0 ? t('{n} not added because the list is full.', { n: r.skippedFull }) : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** Approve a ready-made, verified set of channels in one step (src/rules/channel-packs.ts). */
+function ChannelPacks({ settings, update }: Pick<PageProps, 'settings' | 'update'>): JSX.Element {
+  const [message, setMessage] = useState<{ pack: string; tone: 'info' | 'error'; text: string } | null>(null);
+
+  const add = async (pack: ChannelPack): Promise<void> => {
+    const box: { result?: AddPackResult } = {};
+    const ok = await update((s) => {
+      const r = addPack(s, pack);
+      box.result = r;
+      return r.settings;
+    });
+    if (!ok || !box.result) return;
+    setMessage({ pack: pack.id, tone: box.result.added === 0 ? 'error' : 'info', text: describeAdd(box.result) });
+  };
+
+  const remove = async (pack: ChannelPack): Promise<void> => {
+    const ok = await update((s) => removePack(s, pack));
+    if (ok) setMessage({ pack: pack.id, tone: 'info', text: t('Removed the channels this pack added. Categories were left on.') });
+  };
+
+  const checked = new Date(`${PACKS_VERIFIED_ON}T12:00:00`).toLocaleDateString(locale(), { dateStyle: 'long' });
+
+  return (
+    <>
+      <ul className="packs">
+        {CHANNEL_PACKS.map((pack) => {
+          const { approved, total } = packProgress(settings, pack);
+          const tagged = settings.channels.approved.filter((a) => a.pack === pack.id).length;
+          return (
+            <li key={pack.id} className="pack">
+              <div className="pack-head">
+                <h3 className="pack-title">{t(pack.label)}</h3>
+                <span className="small muted">{t('{on} of {all} approved.', { on: approved, all: total })}</span>
+              </div>
+              <p className="small">{t(pack.description)}</p>
+              <div className="small muted">
+                {t('Categories: {list}', { list: packCategories(pack).map(categoryName).join(', ') })}
+              </div>
+              <details className="details small">
+                <summary>{t('Channels in this pack')}</summary>
+                <ul className="pack-channels">
+                  {pack.channels.map((c) => {
+                    const blocked = settings.channels.blocked.some((b) => channelMatches(b, c));
+                    const on = !blocked && settings.channels.approved.some((a) => channelMatches(a, c));
+                    return (
+                      <li key={c.id}>
+                        <span className="pack-channel-mark">{on ? <Icon name="check" label={t('Approved')} /> : null}</span>
+                        <span>
+                          <span className="pack-channel-name">{c.name}</span> <span className="muted">{c.handle}</span>
+                          {blocked ? <span className="badge">{t('Blocked')}</span> : null}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+              <div className="pack-actions">
+                {approved < total ? (
+                  <button type="button" className="btn small primary" onClick={() => void add(pack)}>
+                    <Icon name="plus" /> {approved === 0 ? t('Add pack') : t('Add the rest')}
+                  </button>
+                ) : (
+                  <span className="small muted">
+                    <Icon name="check" /> {t('All approved')}
+                  </span>
+                )}
+                {tagged > 0 ? (
+                  <button type="button" className="btn small" onClick={() => void remove(pack)}>
+                    {t('Remove pack')}
+                  </button>
+                ) : null}
+              </div>
+              {message?.pack === pack.id ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="small muted">
+        {t(
+          'Each channel was checked on YouTube on {date}: it has YouTube’s verified badge, and it is matched by its @handle and channel id, so a look-alike channel with the same name does not count. Videos from these channels still go through every safety check, and a channel you blocked stays blocked.',
+          { date: checked },
+        )}
+      </p>
+    </>
   );
 }
 
@@ -194,6 +310,15 @@ export function Channels({ kind, settings, update, navigate }: PageProps & { kin
           <AddChannelForm kind={kind} settings={settings} update={update} />
         </Section>
 
+        {approved ? (
+          <Section
+            title={t('Channel packs')}
+            description={t('Approve a set of well-known channels in one step. You can remove a pack, or any channel in it, later.')}
+          >
+            <ChannelPacks settings={settings} update={update} />
+          </Section>
+        ) : null}
+
         <Section title={list.length === 1 ? t('1 channel') : t('{n} channels', { n: list.length })}>
           {list.length === 0 ? (
             <p className="muted">
@@ -217,7 +342,10 @@ export function Channels({ kind, settings, update, navigate }: PageProps & { kin
                   <tr key={c.key}>
                     <td>
                       <div className="strong">{c.name}</div>
-                      <div className="small muted">{describeIdentity(c)}</div>
+                      <div className="small muted">
+                        {describeIdentity(c)}
+                        {packNote(c)}
+                      </div>
                     </td>
                     {approved && 'category' in c ? (
                       <td>

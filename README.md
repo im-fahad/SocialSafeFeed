@@ -64,7 +64,7 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview          | Totals, items hidden today, the last 7 days (chart and table), category distribution, recent activity                                                                   |
 | Categories        | 27 categories in seven sections, with "Approve all" and "Turn all off" per section, plus extra words per category. See [Categories](#categories)                     |
-| Approved channels | Channels that count towards a chosen category. **Approval never skips the safety checks**                                                                               |
+| Approved channels | Channels that count towards a chosen category, plus ready-made channel packs. **Approval never skips the safety checks**. See [Channel packs](#channel-packs)          |
 | Blocked channels  | Channels that are always hidden                                                                                                                                         |
 | Keyword rules     | Blocked words and phrases, allowed words, and extra words per category                                                                                                  |
 | History           | Each checked video with its decision and reason. You can approve or block the channel from here                                                                         |
@@ -184,6 +184,31 @@ The safety lists cover Bangla and Banglish too: adult and sexual words are alway
 - **Overlapping categories do not hide each other.** Some categories are marked as related, for example Technology and Programming, or Kids and Cartoons. With Technology on and Programming off, a clear Technology video is still shown. It must still reach the confidence limit through Technology alone.
 - **Unrelated categories still compete.** With Gaming off, a video that looks as much like Gaming as like Technology stays hidden.
 - **Romance & dating** can never be approved.
+
+## Channel packs
+
+A channel pack is a ready-made set of well-known channels. On the Approved channels page, choose **Add pack** to approve the whole set in one step.
+
+| Pack                   | Channels                                                                                                                                                               |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Young children         | Sesame Street, Ms Rachel, Numberblocks, Alphablocks, Super Simple Songs, PBS KIDS, Blippi, Bluey, Nat Geo Kids, SciShow Kids, Peekaboo Kidz                            |
+| Science & curiosity    | Kurzgesagt, Veritasium, SciShow, Mark Rober, SmarterEveryDay, minutephysics, Vsauce, Science Max, TED-Ed, CrashCourse, Khan Academy                                    |
+| Islamic learning       | Yaqeen Institute, Nouman Ali Khan (Bayyinah), OnePath Network, Mufti Menk, Omar & Hana, One4kids                                                                       |
+| Bangla learning        | 10 Minute School, Shikho, Anisul Islam, Stack Learner                                                                                                                  |
+| Bangla news            | Jamuna TV, BBC News বাংলা, Prothom Alo, Channel 24, Ekattor TV. News can show distressing events, so this pack suits teenagers and adults                              |
+| Programming            | freeCodeCamp.org, CS50, The Coding Train, Fireship, Traversy Media, Computerphile                                                                                      |
+| Nature & documentaries | National Geographic, Nat Geo Animals, BBC Earth, Free Documentary, DW Documentary                                                                                      |
+
+- **How the channels were checked.** Every channel was looked up on youtube.com on 19 December 2026. Each one shows YouTube's verified badge, and its @handle leads to the channel id stored in the pack. Some channels were left out because no official, verified handle could be confirmed, for example Somoy TV.
+- **Matched by @handle and channel id.** A look-alike channel with the same display name but a different handle or id does not count as approved.
+- **The safety checks still run.** A pack channel only adds its category, like any approved channel. An unsuitable video from a pack channel is still hidden.
+- **Adding a pack also turns on its categories**, because an approved channel only helps in a category that is on. Adding the Young children pack, for example, turns on Cartoons for Bluey. The page lists the categories it turned on.
+- **Your own choices win.**
+  - A channel you blocked stays blocked.
+  - A channel you already approved keeps the category you gave it.
+  - The approved list's limit of 2,000 channels still applies.
+- **Remove pack** removes only the channels that pack added. Channels you approved yourself stay, and so do the categories.
+- To add or change a pack, edit `src/rules/channel-packs.ts`. Give each channel its @handle and its `UC…` id, both checked on youtube.com, and add the Bangla label and description to `src/i18n/bn.ts`.
 
 ## How a video is decided
 
@@ -313,6 +338,7 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 - The parent PIN: format rules, hashing, wrong-guess waits, auto-lock, and failing closed when storage cannot be read.
 - Show once: which decisions qualify, grant expiry, and the Chrome policy files.
 - The Restricted Mode header rule and setting.
+- Channel packs: well-formed handles and ids, no duplicates, adding (tags, categories, blocked channels, existing approvals, the list limit), removing, and stored pack tags. A pack channel's unsafe video is still hidden, and a look-alike channel is not approved.
 - Translations: every interface string in the source has a Bangla entry with the same placeholders, there are no leftover entries, and language choice, Bengali digits and reason summaries work.
 - Manifest permissions.
 - Content-stylesheet coverage.
@@ -348,7 +374,7 @@ To confirm that the tests protect the safety rules, six deliberate breaks were i
 
 ```
 src/
-  rules/        categories (terms, known channels, exclusions), Bangla terms (bangla.ts), built-in blocked terms
+  rules/        categories (terms, known channels, exclusions), Bangla terms (bangla.ts), channel packs (channel-packs.ts), built-in blocked terms
   i18n/         interface language: t() and msg(), and the Bangla dictionary (bn.ts)
   classifier/   keyword, risk, category, thumbnail and AI classifiers; policy.ts (the decision rules); the engine
   background/   service worker: message handling, caching, statistics, oEmbed, thumbnails, AI setup
@@ -403,6 +429,8 @@ So a YouTube redesign shows up as missing videos, never as unfiltered ones. The 
   - The thumbnail check is a simple skin-tone heuristic: a weak signal, not image recognition.
   - Expect some good videos to be hidden. Approve their channel or add allowed words.
 - **Approving a channel by name only can be spoofed** by a channel with the same display name. Approve by @handle where possible. Even then, approval never skips the safety checks.
+- **Name-only feed cards:** when a YouTube card shows only a channel's display name, with no link, the name is compared instead of the @handle and id. This applies to channel packs too.
+- **Channel packs can go stale.** A channel can change its name, handle or content after it was checked. The channel id does not change, so matching keeps working. Review a pack's channels from time to time.
 - **Shorts player:** while a Short is being checked or skipped, it stays hidden behind a small notice. Each skip takes about half a second. A very fast swipe may still show the first frame of the next Short for an instant.
 - **Not filtered:**
   - comments under allowed videos
