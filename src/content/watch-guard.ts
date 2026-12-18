@@ -81,6 +81,15 @@ export function youtubePlayer(doc: Document = document): PlayerAdapter {
   };
 }
 
+/** The daily cap on Shorts and reels (see limit-guard.ts). */
+export interface ShortsCap {
+  /** The day's cap when it stops this Short (reached, and this one not watched today), else null. */
+  stops(target: GuardTarget): number | null;
+  /** This Short or reel was allowed and shown. */
+  viewed(target: GuardTarget): void;
+  requestMoreTime(): void;
+}
+
 export interface WatchGuardDeps {
   classifyById(target: GuardTarget, fallback: VideoMetadata | null): Promise<DecisionSummary>;
   onExtensionGone(): void;
@@ -92,6 +101,8 @@ export interface WatchGuardDeps {
    * not in an approved category, never for safety reasons.
    */
   requestShowOnce?: (target: GuardTarget) => void;
+  /** Optional daily cap on Shorts and reels. */
+  shortsCap?: ShortsCap;
   doc?: Document;
 }
 
@@ -116,6 +127,8 @@ export class WatchGuard {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private skipTimer: ReturnType<typeof setTimeout> | null = null;
   private skips = 0;
+  /** The current Short is stopped by the daily cap (not by its own decision). */
+  private capped = false;
   private readonly pausedByGuard = new Set<HTMLMediaElement>();
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private lastHref = '';
@@ -195,6 +208,18 @@ export class WatchGuard {
     this.check();
   }
 
+  /**
+   * The Shorts cap or extra time changed: a Short stopped by the cap may play now. Its cached
+   * decision is applied again, so this never asks the service worker.
+   */
+  limitsChanged(): void {
+    if (!this.enabled || !this.capped || !this.current) return;
+    this.capped = false;
+    this.state = 'idle';
+    this.current = null;
+    this.check();
+  }
+
   /** Navigation is starting: withdraw permission until the destination is checked. */
   navigationStarted(): void {
     if (!this.enabled) return;
@@ -223,6 +248,7 @@ export class WatchGuard {
       return;
     }
     this.current = target;
+    this.capped = false;
     this.generation++;
     this.retries = 0;
     this.cancelTimers();
@@ -264,12 +290,19 @@ export class WatchGuard {
 
   private apply(target: GuardTarget, decision: DecisionSummary): void {
     if (decision.decision === 'ALLOWED') {
+      const cap = target.isShort ? this.deps.shortsCap : undefined;
+      const capNumber = cap?.stops(target) ?? null;
+      if (cap && capNumber !== null) {
+        this.showShortsCap(cap, capNumber);
+        return;
+      }
       this.state = 'allowed';
       this.skips = 0;
       const shows = this.playerShows(target);
       this.setAllowedAttr(shows);
       this.deps.overlay.hide();
       if (shows) this.resumePlayback(target);
+      cap?.viewed(target);
       return;
     }
     this.state = 'blocked';
@@ -300,6 +333,23 @@ export class WatchGuard {
     const ask = this.deps.requestShowOnce;
     if (ask && canShowOnce(decision)) actions.push({ label: t('Show once (parent)'), run: () => ask(target) });
     this.deps.overlay.showBlocked(title, reasonText(decision), actions);
+  }
+
+  /** An approved Short, but today's cap is reached: it stays hidden until tomorrow or extra time. */
+  private showShortsCap(cap: ShortsCap, capNumber: number): void {
+    this.state = 'blocked';
+    this.capped = true;
+    this.setAllowedAttr(false);
+    this.pauseAll();
+    const nouns = t(this.player.nouns.shorts);
+    this.deps.overlay.showBlocked(
+      t('That’s all the {nouns} for today', { nouns }),
+      t('The daily limit is {n} {nouns}. Other videos can still be watched.', {
+        n: capNumber,
+        nouns: capNumber === 1 ? t(this.player.nouns.short) : nouns,
+      }),
+      [...this.leaveActions(), { label: t('Ask a parent for more time'), run: () => cap.requestMoreTime() }],
+    );
   }
 
   private leaveActions(): OverlayAction[] {

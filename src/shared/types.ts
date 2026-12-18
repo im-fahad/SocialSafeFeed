@@ -162,6 +162,22 @@ export interface SiteSettings {
   custom: string[];
 }
 
+export interface Bedtime {
+  enabled: boolean;
+  /** Minutes after local midnight (0–1439). A start after the end crosses midnight. */
+  start: number;
+  end: number;
+}
+
+/** Daily limits. Not part of the rules fingerprint: they never change a video's decision. */
+export interface TimeLimits {
+  /** YouTube (and Facebook video) time per day, in minutes; 0 means no limit. */
+  dailyMinutes: number;
+  bedtime: Bedtime;
+  /** Shorts and reels per day; 0 means no limit. */
+  shortsPerDay: number;
+}
+
 export interface Settings {
   schemaVersion: 1;
   enabled: boolean;
@@ -185,6 +201,7 @@ export interface Settings {
   sites: SiteSettings;
   /** Bumped to force every cached decision to be recomputed. */
   cacheEpoch: number;
+  limits: TimeLimits;
   /** The setup wizard was finished or dismissed. Interface only. */
   setupDone: boolean;
 }

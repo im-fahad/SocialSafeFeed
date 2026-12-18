@@ -15,6 +15,7 @@ import {
   PLAYER_SUGGESTION_SELECTORS,
   SHELF_SELECTORS,
   SHORTS_ACTIVE_MARKER,
+  SHORTS_ITEM_TAGS,
   SHORTS_SELECTORS,
   SHORTS_SLOT_SELECTOR,
   STRICT_CONTAINERS,
@@ -26,6 +27,10 @@ export const VIDEO_ATTR = 'data-ysf-vid';
 export const OFF_ATTR = 'data-ysf-off';
 export const SHORTS_ATTR = 'data-ysf-shorts';
 export const PLAYER_ATTR = 'data-ysf-player';
+/** On <html> while a time limit blocks the site: "bedtime" or "daily-limit". */
+export const LIMIT_ATTR = 'data-ysf-limit';
+/** On <html> once today's Shorts cap is reached: Shorts shelves and links go away. */
+export const SHORTS_CAP_ATTR = 'data-ysf-shorts-cap';
 
 const ON = `html:not([${OFF_ATTR}])`;
 const GUARD_HIDE = 'visibility: hidden !important; opacity: 0 !important;';
@@ -65,6 +70,11 @@ export function buildContentCss(): string {
     `${ON} ${SHORTS_SLOT_SELECTOR}:not(:has(${SHORTS_ACTIVE_MARKER})) { ${GUARD_HIDE} }`,
     // 10. Shorts blocked entirely.
     `${ON}[${SHORTS_ATTR}="block"] :is(${list(SHORTS_SELECTORS)}) { display: none !important; }`,
+    // 11. Shorts cap reached: no new Shorts from feeds (the Shorts player itself stays, so a
+    //     Short already watched today keeps playing; the watch guard stops new ones).
+    `${ON}[${SHORTS_CAP_ATTR}] :is(${list(SHORTS_SELECTORS.filter((s) => s !== 'ytd-shorts'))}, ${list([...SHORTS_ITEM_TAGS])}) { display: none !important; }`,
+    // 12. A time limit (bedtime, daily limit): the whole site is covered by the limit screen.
+    `${ON}[${LIMIT_ATTR}] ytd-app { ${GUARD_HIDE} }`,
   ];
   return `${rules.join('\n')}\n`;
 }

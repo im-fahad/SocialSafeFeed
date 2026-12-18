@@ -69,6 +69,7 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 | Keyword rules     | Blocked words and phrases, allowed words, and extra words per category                                                                                                  |
 | History           | Each checked video with its decision and reason. You can approve or block the channel from here                                                                         |
 | Filtering         | Strictness (standard, strict, maximum); music and dance filters; thumbnail check and image model; Shorts mode; YouTube Restricted Mode; re-check all videos; reset                      |
+| Time limits       | Daily time limit, bedtime, and a daily cap on Shorts and reels, with today's usage. See [Time limits](#time-limits)                                                    |
 | Websites          | Turn Facebook filtering on or off; add or remove other websites to filter. See [Facebook and other websites](#facebook-and-other-websites)                              |
 | Lock & protection | Set, change or remove the parent PIN; how long it stays unlocked; Chrome policy files. See [Parent PIN and protection](#parent-pin-and-protection)                      |
 | Privacy & AI      | History retention, export and import settings, delete data, optional AI review                                                                                          |
@@ -343,6 +344,28 @@ It can never show a video that the rules or safety checks hid.
 
   **Withdraw consent** to switch it off. Withdrawing deletes the key and removes the `api.anthropic.com` permission.
 
+## Time limits
+
+Set under **Settings → Time limits**. Every limit is off by default.
+
+| Limit             | Choices                                  | What happens                                                                                                  |
+| ----------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Daily time limit  | No limit, 15 min to 4 h                  | When the day's time is used up, YouTube closes until midnight                                                  |
+| Bedtime           | Off, or a start and end time (21:00–07:00 by default; may cross midnight) | YouTube closes between those times                                           |
+| Shorts and reels  | No limit, 5 to 50 a day                  | After that many, new Shorts and reels stay hidden. Ones already watched today can be watched again; other videos are not affected |
+
+**What counts as time:** on YouTube, time counts while the tab is in front and focused, or while anything plays (music in a background tab counts). On Facebook only video counts: a reel or video page while it plays, or a feed video playing with sound. Muted feed autoplay does not count. Two tabs open at once do not count double. Nothing counts while filtering is off.
+
+**When a limit is reached:**
+
+- **YouTube:** a full-page screen covers the site, and anything playing is paused. Playback that starts anyway (a keyboard shortcut, autoplay) is paused at once.
+- **Facebook:** only videos stop, so the rest of Facebook still works. Videos and video thumbnails are hidden and paused. The screen appears on reel and video pages, and whenever a video tries to play. Elsewhere it can be closed.
+- **Shorts cap:** Shorts shelves and links go away from YouTube's feeds. In the Shorts player or Facebook's reel viewer, a new approved Short or reel shows a "That's all the Shorts for today" card instead.
+
+**More time.** The screen has an **Ask a parent for more time** button. It opens a page where a parent enters the PIN and gives 15, 30 or 60 minutes. The background worker checks the PIN, with the same wrong-guess waits as the lock. Extra time pauses every limit until it runs out, and stacks if given again. It is shown on the Time limits page, which can also end it early. Without a parent PIN, anyone can give extra time, and both pages say so.
+
+**How it is enforced:** the background worker keeps one usage record: today's seconds, the ids of the Shorts and reels watched today, and any extra time. It is the only writer, and it queues writes so tabs never overwrite each other. Each tab reads the settings and the usage record from storage and decides for itself, so a tab stays closed even while the background worker sleeps. Tabs report counted time every 15 seconds, at most 30 seconds at a time.
+
 ## Privacy and permissions
 
 **Permissions:**
@@ -370,6 +393,7 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
   - With "none", decisions are kept only in memory.
 - Exported settings never include your API key, your cloud consent, or the parent PIN.
 - "Show once" grants are kept in session storage, so they disappear when Chrome closes.
+- Time limits keep only today's watching time, the ids of today's Shorts and reels, and one total per day for the last 14 days, all in local storage. They are not sent anywhere, and "Delete all data" clears them.
 - The extension never runs remote code, never inserts page HTML, and uses a strict content security policy. The build fails if a bundle contains `eval`, `new Function`, or remote scripts.
 
 ## Development
@@ -402,6 +426,16 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 - Content-stylesheet coverage.
 - AI output parsing and the daily cap.
 - The image model: input conversion, rejecting malformed output, scores from an older model, the risk mapping against the strictness limits, combining with the skin-tone check, which sizes the analyzer fetches, the setting and its requests.
+- Time limits:
+  - bedtime windows, including ones that cross midnight;
+  - the daily limit and when it ends;
+  - extra time pausing every limit, stacking and ending;
+  - the Shorts cap, letting Shorts already watched today play again;
+  - a new day moving into the 14-day history;
+  - ticks from two tabs counted once, with each tick capped;
+  - the usage tracker queueing writes and recovering after a failed one;
+  - checking the messages and keeping them to YouTube and Facebook;
+  - only 15, 30 or 60 extra minutes accepted.
 
 `tests/integration`:
 
@@ -419,6 +453,14 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 - Facebook: finding and reading tiles, reels and feed posts; the stylesheet; tiles that Facebook reuses; which video the player check is tied to; skipping reels.
 - Other websites: recognising YouTube embeds and placeholders, hiding everything else, and finding the page an embed sits in.
 - The empty-page notice: it waits for the page to settle, leaves the watch page and Shorts player alone, goes away when a video is shown, and stays dismissed on that page.
+- The time-limit guard:
+  - closing YouTube at bedtime and pausing playback;
+  - doing nothing while filtering is off;
+  - counting time and reporting it;
+  - closing when the time runs out, without waiting for the background worker;
+  - asking a parent once, and opening again with extra time;
+  - Facebook's closable screen;
+  - the Shorts cap in the watch guard: counting a shown Short, holding a new one at the cap and playing it after extra time, and replaying a Short already watched today.
 
 `tests/unit` also covers which site scripts are registered for which settings and permissions.
 
@@ -439,11 +481,12 @@ src/
   i18n/         interface language: t() and msg(), and the Bangla dictionary (bn.ts)
   classifier/   keyword, risk, category, thumbnail and AI classifiers; policy.ts (the decision rules); the engine
   background/   service worker: message handling, caching, statistics, oEmbed, thumbnails, the image model runtime (TensorFlow.js), AI setup
-  content/      content script: stylesheet, selectors, metadata extraction, feed filter, watch guard, observer, empty-page notice
+  content/      content script: stylesheet, selectors, metadata extraction, feed filter, watch guard, observer, empty-page notice, time-limit guard (limit-guard.ts)
     facebook/   Facebook: selectors, tile reading, stylesheet, observer, player check
     web/        websites you add: YouTube embed detection, stylesheet
     embed/      inside a YouTube embed on a website you add: hides end screens, holds autoplay
-  storage/      settings (chrome.storage), history and API key (IndexedDB), statistics
+  shared/       types, settings, message validation, time-limit rules (limits.ts)
+  storage/      settings and usage (chrome.storage), history and API key (IndexedDB), statistics
   popup/, dashboard/, ui/   React pages and shared components
 models/         the on-device image model (NSFWJS MobileNetV2) and its licence
 scripts/        build, icon generation, packaging, image-model extraction
@@ -505,5 +548,8 @@ So a YouTube redesign shows up as missing videos, never as unfiltered ones. The 
 - **Facebook tiles without an image:** when a tile has no image the extension can read, the thumbnail check is skipped and the tile is decided on its text alone.
 - **The PIN alone is not a full parental lock.** Without the Chrome policies on the Lock & protection page, anyone at the computer can still turn the extension off, use an Incognito or Guest window, or add a Chrome profile. With them, an unpacked copy can still be removed from its toolbar menu, and no policy covers other browsers. For a child's computer, also give the child a standard (not administrator) account, and use a supervised Chrome profile or OS-level controls.
 - **The PIN hash is readable** by someone who opens developer tools on an extension page, and a 4-digit PIN can then be guessed offline. The Web Store policy file turns developer tools off; for an unpacked copy, use a longer PIN.
+- **Time limits are per browser.** Time on the YouTube or Facebook apps, other browsers, or other Chrome profiles is not counted, and YouTube embeds on websites you added are not limited. Use the Chrome policies to block other profiles and Guest windows.
+- **Time is sampled every 5 seconds** and reported every 15, so a tab closed right after a report can lose up to 15 seconds. Changing the computer's clock can shift bedtime and the start of a new day.
+- **Facebook time limits** were tested in jsdom, not on live Facebook.
 - **Statistics with history set to "none":** a video may be counted again on the same day after Chrome restarts the background worker.
 - **Chrome built-in AI** may not be available from an extension's background worker on every Chrome version. The page then shows it as unavailable, and the rules work alone.

@@ -32,7 +32,8 @@ export function parseShowOnceQuery(query: URLSearchParams): ShowOnceTarget | nul
   };
 }
 
-async function closeThisTab(): Promise<void> {
+/** Closes the tab this page is in (it was opened by the extension for one question). */
+export async function closeThisTab(): Promise<void> {
   const tab = await chrome.tabs.getCurrent();
   if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
   else window.close();

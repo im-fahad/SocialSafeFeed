@@ -14,6 +14,8 @@ export const STORAGE_KEYS = {
   unlockedUntil: 'ysf.unlockedUntil',
   /** Session storage: videos a parent chose to show once, with their expiry. */
   showOnce: 'ysf.showOnce',
+  /** Time and Shorts counted today, extra time, and earlier days' totals (src/shared/limits.ts). */
+  usage: 'ysf.usage',
 } as const;
 
 export const DB_NAME = 'youtube-safe-feed';
@@ -111,6 +113,8 @@ export const LIMITS = {
   thumbnailConcurrency: 6,
   aiConcurrency: 2,
   statsDays: 30,
+  /** Days of usage totals kept for the weekly report (this week and the one before). */
+  usageDays: 14,
 } as const;
 
 export const CONTENT_TIMING = {

@@ -15,6 +15,7 @@ import { channelKey, normalizeChannelId, normalizeHandle } from '../rules/channe
 import { isChannelPackId } from '../rules/channel-packs';
 import { BUILT_IN_RULES_HASH } from '../rules/fingerprint';
 import { AI_DAILY_LIMIT, ANTHROPIC_MODELS, DEFAULT_ANTHROPIC_MODEL, ENGINE_VERSION, IMAGE_MODEL_VERSION, LIMITS } from './constants';
+import { defaultLimits, sanitizeLimits } from './limits';
 import { MAX_CUSTOM_SITES, normalizeSiteHost } from './sites';
 import type {
   AiMode,
@@ -63,6 +64,7 @@ export function defaultSettings(): Settings {
     privacy: { historyRetentionDays: 7 },
     sites: { facebook: false, custom: [] },
     cacheEpoch: 0,
+    limits: defaultLimits(),
     setupDone: false,
   };
 }
@@ -226,6 +228,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     },
     sites: sanitizeSites(raw['sites']),
     cacheEpoch: typeof raw['cacheEpoch'] === 'number' && Number.isInteger(raw['cacheEpoch']) ? raw['cacheEpoch'] : 0,
+    limits: sanitizeLimits(raw['limits']),
     setupDone: pickBool(raw['setupDone'], false),
   };
 }

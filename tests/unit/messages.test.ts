@@ -203,3 +203,44 @@ describe('show once messages', () => {
     expect(parseTabRequest('get-page-stats')).toBeNull();
   });
 });
+
+describe('time limit messages', () => {
+  it('bounds a usage tick', () => {
+    expect(validateRuntimeRequest({ type: 'usage-tick', seconds: 15 })).toEqual({ type: 'usage-tick', seconds: 15 });
+    for (const seconds of [0, -1, 31, Number.NaN, '15', Number.POSITIVE_INFINITY]) {
+      expect(validateRuntimeRequest({ type: 'usage-tick', seconds })).toBeNull();
+    }
+  });
+
+  it('accepts only real item ids as viewed Shorts', () => {
+    expect(validateRuntimeRequest({ type: 'short-viewed', videoId: vid(1) })).toEqual({ type: 'short-viewed', videoId: vid(1) });
+    expect(validateRuntimeRequest({ type: 'short-viewed', videoId: '../x' })).toBeNull();
+  });
+
+  it('keeps usage messages to YouTube and Facebook, each with its own ids', () => {
+    const tick = { type: 'usage-tick' as const, seconds: 5 };
+    expect(restrictToSite(tick, 'youtube')).toEqual(tick);
+    expect(restrictToSite(tick, 'facebook')).toEqual(tick);
+    expect(restrictToSite(tick, 'web')).toBeNull();
+    expect(restrictToSite({ type: 'request-more-time' }, 'web')).toBeNull();
+    expect(restrictToSite({ type: 'request-more-time' }, 'youtube')).not.toBeNull();
+    const short = (videoId: string) => ({ type: 'short-viewed' as const, videoId });
+    expect(restrictToSite(short(vid(1)), 'youtube')).not.toBeNull();
+    expect(restrictToSite(short(vid(1)), 'facebook')).toBeNull();
+    expect(restrictToSite(short('fb:2129277550987850'), 'facebook')).not.toBeNull();
+    expect(restrictToSite(short('fb:2129277550987850'), 'youtube')).toBeNull();
+    expect(restrictToSite(short(vid(1)), 'web')).toBeNull();
+  });
+
+  it('allows only the offered amounts of extra time, from extension pages', () => {
+    const ok = validateRuntimeRequest({ type: 'grant-more-time', minutes: 30, pin: '4826', tabId: 3 });
+    expect(ok).toEqual({ type: 'grant-more-time', minutes: 30, pin: '4826', tabId: 3 });
+    expect(ok && isAdminRequest(ok)).toBe(true);
+    expect(ok && isContentRequest(ok)).toBe(false);
+    for (const minutes of [0, 20, 61, 1_000, '30']) {
+      expect(validateRuntimeRequest({ type: 'grant-more-time', minutes, pin: '4826', tabId: 3 })).toBeNull();
+    }
+    expect(validateRuntimeRequest({ type: 'grant-more-time', minutes: 15, pin: '1'.repeat(17), tabId: 3 })).toBeNull();
+    expect(validateRuntimeRequest({ type: 'end-more-time', extra: 1 })).toEqual({ type: 'end-more-time' });
+  });
+});

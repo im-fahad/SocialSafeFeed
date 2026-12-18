@@ -11,8 +11,10 @@ import { defaultSettings, rulesFingerprint } from '../../shared/settings';
 import type { Settings, VideoMetadata } from '../../shared/types';
 import { sleep } from '../../shared/utils/async';
 import { loadSettings, onSettingsChanged } from '../../storage/settings-storage';
+import { loadUsage, onUsageChanged } from '../../storage/usage-storage';
 import { OFF_ATTR } from '../css';
 import { FeedFilter } from '../feed-filter';
+import { LimitGuard, anyMediaPlaying } from '../limit-guard';
 import { extensionAlive, notify, request } from '../messaging';
 import { Overlay } from '../overlay';
 import { WatchGuard, type GuardTarget } from '../watch-guard';
@@ -43,9 +45,23 @@ function main(): void {
   const overlay = new Overlay();
   const player = facebookPlayer(document);
 
+  const onVideoPage = (): boolean => player.target(document.location) !== null;
+  const limits: LimitGuard = new LimitGuard({
+    scope: 'video',
+    siteName: 'Facebook',
+    // Only video counts on Facebook: muted feed autoplay does not, a reel or video page does.
+    inUse: () => anyMediaPlaying(document, !onVideoPage()),
+    onVideoPage,
+    sendTick: (seconds) => notify({ type: 'usage-tick', seconds }),
+    sendShortViewed: (videoId) => notify({ type: 'short-viewed', videoId }),
+    requestMoreTime: () => notify({ type: 'request-more-time' }),
+    onChange: () => guard.limitsChanged(),
+  });
+
   const goOrphan = (): void => {
     if (orphaned) return;
     orphaned = true;
+    limits.configure({ active: false, limits: settings.limits });
     const style = document.createElement('style');
     style.textContent = buildFacebookCss();
     (document.querySelector('head') ?? root).append(style);
@@ -92,6 +108,7 @@ function main(): void {
       return response.decision;
     },
     requestShowOnce: (target) => notify({ type: 'request-show-once', videoId: target.videoId, isShort: target.isShort }),
+    shortsCap: limits.shortsCap,
   });
 
   const observer = new FacebookObserver(filter, {
@@ -137,6 +154,7 @@ function main(): void {
     batchTimeoutMs = next.ai.provider === 'none' ? TIMEOUTS.batchMs : BATCH_TIMEOUT_WITH_AI_MS;
     filter.configure({ enabled, rulesVersion: nextVersion, batchTimeoutMs });
     guard.configure({ enabled, rulesChanged });
+    limits.configure({ active: enabled && !orphaned, limits: next.limits });
     if (rulesChanged || enabledChanged) observer.requestFullScan();
   };
 
@@ -159,15 +177,18 @@ function main(): void {
   });
 
   onSettingsChanged(apply);
+  onUsageChanged((usage) => limits.setUsage(usage));
 
-  void loadSettings()
-    .then((loaded) => {
+  void Promise.all([loadSettings(), loadUsage()])
+    .then(([loaded, usage]) => {
+      limits.setUsage(usage);
       rulesVersion = ''; // force the first configure even if stored settings equal the defaults
       apply(loaded);
     })
     .finally(() => {
       observer.start();
       guard.start();
+      limits.start();
     });
 }
 

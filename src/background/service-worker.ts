@@ -3,6 +3,7 @@
  * listeners are registered synchronously at top level, as MV3 requires.
  */
 import { applyLanguage, t } from '../i18n';
+import { formatTime } from '../ui/format';
 import { ClassificationEngine } from '../classifier/classification-engine';
 import { PixelThumbnailAnalyzer } from '../classifier/thumbnail-classifier';
 import { IMAGE_MODEL, STORAGE_KEYS, TIMEOUTS } from '../shared/constants';
@@ -36,6 +37,7 @@ import { SiteScripts, chromePermissionCheck } from './site-scripts';
 import { StatsAccumulator } from './stats-accumulator';
 import { TfImageModel } from './image-model-runtime';
 import { FetchThumbnailSource } from './thumbnail-loader';
+import { UsageTracker } from './usage-tracker';
 
 const area = chromeLocalArea();
 const stats = new StatsAccumulator(area);
@@ -44,6 +46,7 @@ const imageModel = new TfImageModel(chrome.runtime.getURL(IMAGE_MODEL.path));
 const thumbnails = new PixelThumbnailAnalyzer(new FetchThumbnailSource(), imageModel);
 const aiFactory = new AiProviderFactory(area);
 const lock = new LockStore();
+const usage = new UsageTracker(area);
 
 async function readGrants(): Promise<Record<string, number>> {
   const raw = await chrome.storage.session.get(STORAGE_KEYS.showOnce);
@@ -141,7 +144,37 @@ async function handleContent(request: ContentRequest, tabId: number | undefined)
       await chrome.tabs.create({ url: chrome.runtime.getURL(`dashboard.html#${route}`), ...(tabId !== undefined ? { openerTabId: tabId } : {}) });
       return null;
     }
+    case 'usage-tick':
+      await usage.tick(request.seconds);
+      return null;
+    case 'short-viewed':
+      await usage.shortViewed(request.videoId);
+      return null;
+    case 'request-more-time': {
+      const query = tabId !== undefined ? `?tab=${String(tabId)}` : '';
+      await chrome.tabs.create({ url: chrome.runtime.getURL(`dashboard.html#more-time${query}`), ...(tabId !== undefined ? { openerTabId: tabId } : {}) });
+      return null;
+    }
   }
+}
+
+/** Checks the PIN, then gives extra time today; the tab that asked sees it through storage. */
+async function grantMoreTime(request: Extract<AdminRequest, { type: 'grant-more-time' }>): Promise<ResponseMap['grant-more-time']> {
+  applyLanguage(await loadSettings(area).then((s) => s.uiLanguage, () => 'auto' as const));
+  const verified = await lock.verify(request.pin);
+  if (!verified.ok) {
+    const seconds = Math.ceil(verified.waitMs / 1000);
+    return {
+      ok: false,
+      message:
+        verified.reason === 'wait' || seconds > 0
+          ? t('Too many wrong PINs. Try again in {wait}.', { wait: t('{n} seconds', { n: seconds }) })
+          : t('That PIN is not right.'),
+    };
+  }
+  const next = await usage.grant(request.minutes);
+  if (request.tabId !== null) await chrome.tabs.update(request.tabId, { active: true }).catch(() => undefined);
+  return { ok: true, message: t('Extra time until {time}.', { time: formatTime(next.overrideUntil) }) };
 }
 
 /** Checks the PIN and the video, records the grant, and tells the video's tab to look again. */
@@ -221,7 +254,7 @@ async function aiTest(): Promise<AiTestResult> {
 }
 
 /** Admin requests that change or delete data need the parent PIN (when one is set). */
-const LOCKED_ADMIN = new Set<AdminRequest['type']>(['clear-history', 'reset-stats', 'clear-all-data', 'set-api-key', 'clear-api-key']);
+const LOCKED_ADMIN = new Set<AdminRequest['type']>(['clear-history', 'reset-stats', 'clear-all-data', 'set-api-key', 'clear-api-key', 'end-more-time']);
 
 async function handleAdmin(request: AdminRequest): Promise<AnyResponse> {
   if (LOCKED_ADMIN.has(request.type)) await lock.assertCanEdit();
@@ -235,7 +268,7 @@ async function handleAdmin(request: AdminRequest): Promise<AnyResponse> {
       await stats.reset();
       return null;
     case 'clear-all-data':
-      await Promise.all([service.clearHistory(), stats.reset(), clearApiKey()]);
+      await Promise.all([service.clearHistory(), stats.reset(), clearApiKey(), usage.clear()]);
       aiFactory.invalidate();
       return null;
     case 'ai-status':
@@ -258,6 +291,11 @@ async function handleAdmin(request: AdminRequest): Promise<AnyResponse> {
       return service.record(request.videoId);
     case 'grant-show-once':
       return grantShowOnce(request);
+    case 'grant-more-time':
+      return grantMoreTime(request);
+    case 'end-more-time':
+      await usage.endExtraTime();
+      return null;
   }
 }
 

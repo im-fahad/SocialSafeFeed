@@ -1,4 +1,4 @@
-import { language, locale, msg } from '../i18n';
+import { language, locale, msg, t } from '../i18n';
 import type { FinalDecision } from '../shared/types';
 
 /** Intl formatters for the interface language, made once per language. */
@@ -27,6 +27,15 @@ export function formatCount(value: number): string {
 
 export function formatPercent(part: number, whole: number): string {
   return percent().format(whole <= 0 ? 0 : Math.round((part / whole) * 100) / 100);
+}
+
+/** "45 min", "2 h", "1 h 30 min" (rounded down to the minute). */
+export function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds / 60));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h === 0) return t('{n} min', { n: m });
+  return m === 0 ? t('{n} h', { n: h }) : t('{h} h {m} min', { h, m });
 }
 
 export function formatTime(timestamp: number): string {

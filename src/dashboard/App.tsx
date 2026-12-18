@@ -11,11 +11,13 @@ import { Channels } from './pages/Channels';
 import { Filtering } from './pages/Filtering';
 import { History } from './pages/History';
 import { Keywords } from './pages/Keywords';
+import { MoreTime } from './pages/MoreTime';
 import { Overview } from './pages/Overview';
 import { Privacy } from './pages/Privacy';
 import { Protection } from './pages/Protection';
 import { Setup } from './pages/Setup';
 import { ShowOnce } from './pages/ShowOnce';
+import { TimeLimits } from './pages/TimeLimits';
 import { Websites } from './pages/Websites';
 import type { PageProps } from './pages/shared';
 
@@ -27,6 +29,7 @@ const ROUTES = [
   { id: 'keywords', label: msg('Keyword rules'), icon: 'tag' },
   { id: 'history', label: msg('Filtering history'), icon: 'clock' },
   { id: 'filtering', label: msg('Filtering'), icon: 'sliders' },
+  { id: 'time', label: msg('Time limits'), icon: 'timer' },
   { id: 'websites', label: msg('Websites'), icon: 'globe' },
   { id: 'protection', label: msg('Lock & protection'), icon: 'key' },
   { id: 'privacy', label: msg('Privacy & AI'), icon: 'lock' },
@@ -71,9 +74,10 @@ function LanguagePicker({
 
 /**
  * Pages reached only from a link, not the sidebar. "setup" is behind the PIN like the others;
- * "show-once" opens without the PIN gate: it asks for the PIN itself.
+ * "show-once" and "more-time" open without the PIN gate: they ask for the PIN themselves.
  */
-const HIDDEN_ROUTES = ['setup', 'show-once'] as const;
+const HIDDEN_ROUTES = ['setup', 'show-once', 'more-time'] as const;
+const OPEN_ROUTES: ReadonlySet<RouteId> = new Set<RouteId>(['show-once', 'more-time']);
 
 type RouteId = (typeof ROUTES)[number]['id'] | (typeof HIDDEN_ROUTES)[number];
 
@@ -120,6 +124,8 @@ function Page({ route, props }: { route: Route; props: PageProps }): JSX.Element
     }
     case 'filtering':
       return <Filtering {...props} />;
+    case 'time':
+      return <TimeLimits {...props} />;
     case 'websites':
       return <Websites {...props} />;
     case 'protection':
@@ -130,6 +136,8 @@ function Page({ route, props }: { route: Route; props: PageProps }): JSX.Element
       return <Setup {...props} />;
     case 'show-once':
       return <ShowOnce query={route.query} />;
+    case 'more-time':
+      return <MoreTime query={route.query} settings={props.settings} />;
   }
 }
 
@@ -143,13 +151,16 @@ export function App(): JSX.Element {
   const lang = settings ? applyLanguage(settings.uiLanguage, document) : null;
 
   useEffect(() => {
-    if (route.id === 'show-once') return;
+    if (OPEN_ROUTES.has(route.id)) return;
     document.title = `${route.id === 'setup' ? t('Quick setup') : t(current.label)} · YouTube Safe Feed`;
   }, [current.label, route.id, lang]);
 
   // Wait for the settings (for the language) unless they failed to load.
   const waiting = !settings && !error;
-  if (route.id === 'show-once') return waiting ? <p className="muted lock-loading">{t('Loading…')}</p> : <ShowOnce query={route.query} />;
+  if (OPEN_ROUTES.has(route.id)) {
+    if (waiting) return <p className="muted lock-loading">{t('Loading…')}</p>;
+    return route.id === 'more-time' ? <MoreTime query={route.query} settings={settings} /> : <ShowOnce query={route.query} />;
+  }
   if (!lock.status || waiting) return <p className="muted lock-loading">{t('Loading…')}</p>;
   if (lock.locked) return <LockScreen store={lock.store} status={lock.status} />;
 

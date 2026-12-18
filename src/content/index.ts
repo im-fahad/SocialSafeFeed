@@ -11,9 +11,11 @@ import { parseTabRequest } from '../shared/messages';
 import { defaultSettings, rulesFingerprint } from '../shared/settings';
 import type { Settings } from '../shared/types';
 import { loadSettings, onSettingsChanged } from '../storage/settings-storage';
+import { loadUsage, onUsageChanged } from '../storage/usage-storage';
 import { OFF_ATTR, SHORTS_ATTR, buildContentCss } from './css';
 import { EmptyFeedNotice } from './empty-notice';
 import { FeedFilter } from './feed-filter';
+import { LimitGuard, anyMediaPlaying } from './limit-guard';
 import { extensionAlive, notify, request } from './messaging';
 import { Overlay } from './overlay';
 import { WatchGuard } from './watch-guard';
@@ -30,9 +32,21 @@ function main(): void {
 
   const overlay = new Overlay();
 
+  const limits: LimitGuard = new LimitGuard({
+    scope: 'site',
+    siteName: 'YouTube',
+    // Time counts while the tab is in front and focused, or while anything plays (music in a background tab).
+    inUse: () => (document.visibilityState === 'visible' && document.hasFocus()) || anyMediaPlaying(document),
+    sendTick: (seconds) => notify({ type: 'usage-tick', seconds }),
+    sendShortViewed: (videoId) => notify({ type: 'short-viewed', videoId }),
+    requestMoreTime: () => notify({ type: 'request-more-time' }),
+    onChange: () => guard.limitsChanged(),
+  });
+
   const goOrphan = (): void => {
     if (orphaned) return;
     orphaned = true;
+    limits.configure({ active: false, limits: settings.limits });
     // Chrome removes the manifest stylesheet when the extension unloads; keep the page
     // fail-closed with an equivalent inline copy until the user reloads.
     const style = document.createElement('style');
@@ -74,6 +88,7 @@ function main(): void {
       return response.decision;
     },
     requestShowOnce: (target) => notify({ type: 'request-show-once', videoId: target.videoId, isShort: target.isShort }),
+    shortsCap: limits.shortsCap,
   });
 
   const observer = new YouTubeObserver(filter, {
@@ -102,6 +117,7 @@ function main(): void {
     batchTimeoutMs = next.ai.provider === 'none' ? TIMEOUTS.batchMs : BATCH_TIMEOUT_WITH_AI_MS;
     filter.configure({ enabled: next.enabled, rulesVersion: nextVersion, batchTimeoutMs });
     guard.configure({ enabled: next.enabled, rulesChanged });
+    limits.configure({ active: next.enabled && !orphaned, limits: next.limits });
     emptyNotice.configure(next.enabled && !orphaned);
     if (rulesChanged || enabledChanged) observer.requestFullScan();
   };
@@ -128,15 +144,18 @@ function main(): void {
   });
 
   onSettingsChanged(apply);
+  onUsageChanged((usage) => limits.setUsage(usage));
 
-  void loadSettings()
-    .then((loaded) => {
+  void Promise.all([loadSettings(), loadUsage()])
+    .then(([loaded, usage]) => {
+      limits.setUsage(usage);
       rulesVersion = ''; // force the first configure even if stored settings equal the defaults
       apply(loaded);
     })
     .finally(() => {
       observer.start();
       guard.start();
+      limits.start();
     });
 }
 

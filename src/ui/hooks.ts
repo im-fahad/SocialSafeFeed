@@ -6,6 +6,8 @@ import type { Settings, Stats } from '../shared/types';
 import { errorMessage } from '../shared/utils/async';
 import { LockedError } from '../storage/lock-storage';
 import { loadSettings, onSettingsChanged, updateSettings } from '../storage/settings-storage';
+import { loadUsage, onUsageChanged } from '../storage/usage-storage';
+import type { UsageRecord } from '../shared/limits';
 import { emptyStats, sanitizeStats } from '../storage/stats-storage';
 import { lockStore } from './lock';
 
@@ -71,6 +73,23 @@ export function useStats(): Stats {
   }, []);
 
   return stats;
+}
+
+/** Today's usage (time, Shorts and reels, extra time), kept up to date from storage. Null while loading. */
+export function useUsage(): UsageRecord | null {
+  const [usage, setUsage] = useState<UsageRecord | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void loadUsage().then((loaded) => {
+      if (alive) setUsage(loaded);
+    });
+    const off = onUsageChanged(setUsage);
+    return () => {
+      alive = false;
+      off();
+    };
+  }, []);
+  return usage;
 }
 
 /** The current time, refreshed every minute, so "today" rolls over on pages left open. */

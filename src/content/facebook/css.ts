@@ -12,7 +12,7 @@
  *   data-ysf-player         on <html> once that player's video is allowed
  *   data-ysf-fb-player      on <html> while the URL is a reel or video page
  */
-import { OFF_ATTR, PLAYER_ATTR, STATE_ATTR } from '../css';
+import { LIMIT_ATTR, OFF_ATTR, PLAYER_ATTR, STATE_ATTR } from '../css';
 import { THUMBNAIL_CONTENT, VIDEO_LINK_SELECTOR } from './selectors';
 
 export const CARD_ATTR = 'data-ysf-card';
@@ -39,6 +39,8 @@ export function buildFacebookCss(): string {
     `${ON} [${CARD_ATTR}]:is([${STATE_ATTR}="blocked"], [${STATE_ATTR}="unknown"], [${STATE_ATTR}="error"]) { display: none !important; }`,
     // 6. Reel viewer and video pages: the main area stays hidden until the video is allowed.
     `${ON}[${FB_PLAYER_PAGE_ATTR}]:not([${PLAYER_ATTR}="allowed"]) [role="main"] { ${HIDE} }`,
+    // 7. A time limit (bedtime, daily limit): every video and video thumbnail goes away.
+    `${ON}[${LIMIT_ATTR}] :is(video, :is(${VIDEO_LINK_SELECTOR}):has(${THUMBNAIL_CONTENT})) { ${HIDE} pointer-events: none !important; }`,
   ];
   return `${rules.join('\n')}\n`;
 }

@@ -7,6 +7,7 @@ import { normalizeChannelId, normalizeHandle } from '../rules/channel-identity';
 import type { AiAvailability, AiVerdict } from '../classifier/classifier.interface';
 import type { HistoryQuery } from '../storage/classification-storage';
 import { LIMITS } from './constants';
+import { LIMIT_OPTIONS, MAX_TICK_SECONDS, type ExtraMinutes } from './limits';
 import type {
   AiProviderId,
   DecisionSummary,
@@ -38,7 +39,13 @@ export type ContentRequest =
   /** The user pressed "Show once" on a blocked video: open the parent's confirmation page. */
   | { type: 'request-show-once'; videoId: string; isShort: boolean }
   /** The user pressed "Open settings" on the empty-page notice. The service worker picks the page. */
-  | { type: 'open-settings' };
+  | { type: 'open-settings' }
+  /** Seconds this tab counted towards the daily limit since its last report. */
+  | { type: 'usage-tick'; seconds: number }
+  /** A Short or reel started playing in the player. */
+  | { type: 'short-viewed'; videoId: string }
+  /** The user pressed "Ask for more time" on the time-limit screen: open the parent's page. */
+  | { type: 'request-more-time' };
 
 /** Sent only by the extension's own pages (popup, dashboard). */
 export type AdminRequest =
@@ -55,7 +62,10 @@ export type AdminRequest =
   | { type: 'clear-api-key' }
   | { type: 'get-record'; videoId: string }
   /** Checked in the service worker: the PIN (if one is set) and that the video qualifies. */
-  | { type: 'grant-show-once'; videoId: string; isShort: boolean; pin: string; tabId: number | null };
+  | { type: 'grant-show-once'; videoId: string; isShort: boolean; pin: string; tabId: number | null }
+  /** Extra time today, checked against the PIN (if one is set). */
+  | { type: 'grant-more-time'; minutes: ExtraMinutes; pin: string; tabId: number | null }
+  | { type: 'end-more-time' };
 
 export type RuntimeRequest = ContentRequest | AdminRequest;
 
@@ -105,6 +115,11 @@ export interface ResponseMap {
   'open-settings': null;
   'get-record': VideoRecord | null;
   'grant-show-once': { ok: boolean; message: string };
+  'usage-tick': null;
+  'short-viewed': null;
+  'request-more-time': null;
+  'grant-more-time': { ok: boolean; message: string };
+  'end-more-time': null;
 }
 
 export type Envelope<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -131,6 +146,9 @@ const CONTENT_TYPE_TABLE: Readonly<Record<ContentRequest['type'], true>> = {
   'page-stats': true,
   'request-show-once': true,
   'open-settings': true,
+  'usage-tick': true,
+  'short-viewed': true,
+  'request-more-time': true,
 };
 const ADMIN_TYPE_TABLE: Readonly<Record<AdminRequest['type'], true>> = {
   'get-history': true,
@@ -145,6 +163,8 @@ const ADMIN_TYPE_TABLE: Readonly<Record<AdminRequest['type'], true>> = {
   'clear-api-key': true,
   'get-record': true,
   'grant-show-once': true,
+  'grant-more-time': true,
+  'end-more-time': true,
 };
 const CONTENT_TYPES: ReadonlySet<string> = new Set(Object.keys(CONTENT_TYPE_TABLE));
 const ADMIN_TYPES: ReadonlySet<string> = new Set(Object.keys(ADMIN_TYPE_TABLE));
@@ -238,10 +258,26 @@ function validateContentRequest(r: Record<string, unknown>): ContentRequest | nu
       return isItemId(r['videoId']) ? { type: 'request-show-once', videoId: r['videoId'], isShort: r['isShort'] === true } : null;
     case 'open-settings':
       return { type: 'open-settings' };
+    case 'usage-tick': {
+      const seconds = r['seconds'];
+      return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 && seconds <= MAX_TICK_SECONDS
+        ? { type: 'usage-tick', seconds }
+        : null;
+    }
+    case 'short-viewed':
+      return isItemId(r['videoId']) ? { type: 'short-viewed', videoId: r['videoId'] } : null;
+    case 'request-more-time':
+      return { type: 'request-more-time' };
     default:
       return null;
   }
 }
+
+function tabIdOf(v: unknown): number | null {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null;
+}
+
+const isExtraMinutes = (v: unknown): v is ExtraMinutes => LIMIT_OPTIONS.extraMinutes.some((m) => m === v);
 
 function validateAdminRequest(r: Record<string, unknown>): AdminRequest | null {
   switch (r['type']) {
@@ -256,8 +292,13 @@ function validateAdminRequest(r: Record<string, unknown>): AdminRequest | null {
     case 'grant-show-once': {
       if (!isItemId(r['videoId'])) return null;
       const pin = str(r['pin']);
-      const tabId = typeof r['tabId'] === 'number' && Number.isInteger(r['tabId']) && r['tabId'] >= 0 ? r['tabId'] : null;
+      const tabId = tabIdOf(r['tabId']);
       return pin.length <= 16 ? { type: 'grant-show-once', videoId: r['videoId'], isShort: r['isShort'] === true, pin, tabId } : null;
+    }
+    case 'grant-more-time': {
+      const pin = str(r['pin']);
+      const minutes = r['minutes'];
+      return isExtraMinutes(minutes) && pin.length <= 16 ? { type: 'grant-more-time', minutes, pin, tabId: tabIdOf(r['tabId']) } : null;
     }
     case 'clear-history':
     case 'reset-stats':
@@ -267,6 +308,7 @@ function validateAdminRequest(r: Record<string, unknown>): AdminRequest | null {
     case 'image-model-status':
     case 'image-model-test':
     case 'clear-api-key':
+    case 'end-more-time':
       return { type: r['type'] };
     default:
       return null;
@@ -349,6 +391,12 @@ export function restrictToSite(request: ContentRequest, site: ContentSite): Cont
     case 'open-settings':
       // Only the YouTube content script shows the empty-page notice.
       return site === 'youtube' ? request : null;
+    case 'usage-tick':
+    case 'request-more-time':
+      // Time limits cover YouTube and Facebook, not other websites.
+      return site === 'web' ? null : request;
+    case 'short-viewed':
+      return site !== 'web' && platformOfId(request.videoId) === platform ? request : null;
   }
 }
 
