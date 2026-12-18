@@ -24,14 +24,27 @@ const manifest: Manifest = manifestJson;
 describe('manifest', () => {
   it('uses Manifest V3 with the minimum permissions', () => {
     expect(manifest.manifest_version).toBe(3);
-    expect(manifest.permissions).toEqual(['storage']);
+    // "scripting" registers the Facebook and website scripts at run time; it gives no site access.
+    expect(manifest.permissions).toEqual(['scripting', 'storage']);
     expect(manifest.host_permissions.sort()).toEqual(['https://i.ytimg.com/*', 'https://www.youtube.com/*']);
-    expect(manifest.optional_host_permissions).toEqual(['https://api.anthropic.com/*']);
+  });
+
+  it('asks for Facebook, websites and Claude only when the user turns them on', () => {
+    expect(manifest.optional_host_permissions).toEqual([
+      'https://api.anthropic.com/*',
+      'https://www.facebook.com/*',
+      'https://web.facebook.com/*',
+      'https://*.fbcdn.net/*',
+      'https://*/*',
+    ]);
+    // Only YouTube is filtered from install; Facebook and websites are registered at run time.
+    expect(manifest.content_scripts).toHaveLength(1);
+    expect(JSON.stringify(manifest.host_permissions)).not.toMatch(/facebook|fbcdn|\*\/\*"/);
   });
 
   it('does not request account, history, tabs or cookie access', () => {
     const all = JSON.stringify(manifest);
-    for (const p of ['identity', 'history', 'cookies', 'tabs', 'webRequest', 'scripting', '<all_urls>', 'accounts.google.com']) {
+    for (const p of ['identity', 'history', 'cookies', 'tabs', 'webRequest', '<all_urls>', 'accounts.google.com']) {
       expect(all).not.toContain(`"${p}`);
     }
   });

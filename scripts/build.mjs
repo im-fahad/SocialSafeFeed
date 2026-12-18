@@ -4,8 +4,10 @@
  *   node scripts/build.mjs           production build (minified)
  *   node scripts/build.mjs --watch   development build, rebuilt on change
  *
- * Output: manifest.json, background.js, content.js, content.css, popup.{html,js,css},
- * dashboard.{html,js,css} and icons/. Every script is bundled; nothing is loaded remotely.
+ * Output: manifest.json, background.js, content.{js,css} (YouTube), content-facebook.{js,css},
+ * content-web.{js,css} and content-embed.{js,css} (registered at run time for Facebook and the
+ * user's websites), popup.{html,js,css}, dashboard.{html,js,css} and icons/. Every script is
+ * bundled; nothing is loaded remotely.
  */
 import * as esbuild from 'esbuild';
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -18,10 +20,18 @@ const dist = path.join(root, 'dist');
 const watch = process.argv.includes('--watch');
 const production = !watch;
 
-async function buildContentCss() {
-  // css.ts is plain TypeScript with no browser dependencies: bundle it in memory and run it.
+/** Stylesheets generated from TypeScript: output file → [source module, exported builder]. */
+const STYLESHEETS = {
+  'content.css': ['src/content/css.ts', 'buildContentCss'],
+  'content-facebook.css': ['src/content/facebook/css.ts', 'buildFacebookCss'],
+  'content-web.css': ['src/content/web/css.ts', 'buildWebCss'],
+  'content-embed.css': ['src/content/embed/css.ts', 'buildEmbedCss'],
+};
+
+async function buildCss(source, builder) {
+  // The css modules are plain TypeScript with no browser dependencies: bundle in memory and run.
   const result = await esbuild.build({
-    entryPoints: [path.join(root, 'src/content/css.ts')],
+    entryPoints: [path.join(root, source)],
     bundle: true,
     format: 'esm',
     platform: 'neutral',
@@ -30,7 +40,7 @@ async function buildContentCss() {
   });
   const code = result.outputFiles[0].text;
   const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-  return mod.buildContentCss();
+  return mod[builder]();
 }
 
 async function writeStatic() {
@@ -39,7 +49,9 @@ async function writeStatic() {
   manifest.version = pkg.version;
   await Promise.all([
     writeFile(path.join(dist, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`),
-    writeFile(path.join(dist, 'content.css'), await buildContentCss()),
+    ...Object.entries(STYLESHEETS).map(async ([file, [source, builder]]) =>
+      writeFile(path.join(dist, file), await buildCss(source, builder)),
+    ),
     copyFile(path.join(root, 'src/popup/popup.html'), path.join(dist, 'popup.html')),
     copyFile(path.join(root, 'src/dashboard/dashboard.html'), path.join(dist, 'dashboard.html')),
     writeIcons(path.join(dist, 'icons')),
@@ -79,6 +91,9 @@ const options = {
   entryPoints: {
     background: path.join(root, 'src/background/service-worker.ts'),
     content: path.join(root, 'src/content/index.ts'),
+    'content-facebook': path.join(root, 'src/content/facebook/index.ts'),
+    'content-web': path.join(root, 'src/content/web/index.ts'),
+    'content-embed': path.join(root, 'src/content/embed/index.ts'),
     popup: path.join(root, 'src/popup/main.tsx'),
     dashboard: path.join(root, 'src/dashboard/main.tsx'),
   },

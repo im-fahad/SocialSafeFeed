@@ -10,6 +10,7 @@ import { History } from './pages/History';
 import { Keywords } from './pages/Keywords';
 import { Overview } from './pages/Overview';
 import { Privacy } from './pages/Privacy';
+import { Websites } from './pages/Websites';
 import type { PageProps } from './pages/shared';
 
 const ROUTES = [
@@ -20,6 +21,7 @@ const ROUTES = [
   { id: 'keywords', label: 'Keyword rules', icon: 'tag' },
   { id: 'history', label: 'Filtering history', icon: 'clock' },
   { id: 'filtering', label: 'Filtering', icon: 'sliders' },
+  { id: 'websites', label: 'Websites', icon: 'globe' },
   { id: 'privacy', label: 'Privacy & AI', icon: 'lock' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName }[];
 
@@ -68,6 +70,8 @@ function Page({ route, props }: { route: Route; props: PageProps }): JSX.Element
     }
     case 'filtering':
       return <Filtering {...props} />;
+    case 'websites':
+      return <Websites {...props} />;
     case 'privacy':
       return <Privacy {...props} />;
   }

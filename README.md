@@ -2,6 +2,8 @@
 
 A Chrome extension (Manifest V3) that turns YouTube into a strict allowlist. It shows a video only after the extension has checked it and placed it in a category you approved. Anything it cannot classify confidently is hidden.
 
+You can also turn it on for Facebook (Watch, reels and videos in the feed) and for other websites you add. See [Facebook and other websites](#facebook-and-other-websites).
+
 | Result of the check                                                    | What you see |
 | ---------------------------------------------------------------------- | ------------ |
 | Approved category, no safety risk                                      | Shown        |
@@ -60,9 +62,30 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 | Keyword rules     | Blocked words and phrases, allowed words, and extra words per category                                                                                                  |
 | History           | Each checked video with its decision and reason. You can approve or block the channel from here                                                                         |
 | Filtering         | Strictness (standard, strict, maximum); music and dance filters; thumbnail check; Shorts mode; re-check all videos; reset                                               |
+| Websites          | Turn Facebook filtering on or off; add or remove other websites to filter. See [Facebook and other websites](#facebook-and-other-websites)                              |
 | Privacy & AI      | History retention, export and import settings, delete data, optional AI review                                                                                          |
 
 **Shorts:** the choices are "Allow approved Shorts only" (the default) or "Block all Shorts". Shorts go through the same checks as ordinary videos. In the Shorts player, a Short that is not approved is skipped: the extension presses YouTube's "Next video" button for you, and the skipped Short is never shown. If 20 Shorts in a row are not approved, or the next Short cannot be reached, it stops and shows a message instead.
+
+## Facebook and other websites
+
+YouTube is always filtered. Other sites are off until you turn them on under **Settings → Websites**. Chrome asks for access to each site when you turn it on, and the extension gets no access to a site you have not turned on. Reload tabs that were already open.
+
+**Facebook** (switch "Filter Facebook videos and reels"; Chrome asks for access to `facebook.com` and to `fbcdn.net`, the server Facebook loads images from):
+
+- Filtered: Watch, the video tiles under a video, reels, and posts with a video in your feed. The same rules and categories apply as on YouTube.
+- A video page that is not approved is paused and covered by a "This video is not on your approved list" card.
+- In the reel viewer, a reel that is not approved is skipped: the extension presses Facebook's "Next card" button, as it does for YouTube Shorts.
+- Facebook shows less about a video than YouTube does: usually a caption and the page name, sometimes only the page name. More Facebook videos therefore stay hidden. Approving a page you trust is the most effective fix. Page approval is by name, and it still never skips the safety checks.
+- Captions and thumbnails are checked on your computer. Facebook items are **never sent to Claude**, even with Claude turned on. Chrome's on-device AI is used if you turned it on.
+- Facebook items cannot be looked up the way YouTube videos can. A video opened directly is decided from the text on its page; the extension waits up to 2 seconds for it.
+
+**Other websites** (type an address such as `example.com`; its subdomains are included; up to 50 sites):
+
+- Embedded YouTube videos (`youtube.com/embed`, `youtube-nocookie.com`, and YouTube thumbnails used as click-to-play placeholders) are checked with your rules and shown only if approved. End screens and "more videos" inside the embed are hidden.
+- An embedded YouTube video does not start by itself: autoplay is held until you click it.
+- Every other video on the site is always hidden: `<video>` elements and players from other services (Vimeo, Dailymotion, TikTok, Facebook, Twitch and others). Their contents cannot be checked.
+- Removing a site also removes the extension's access to it.
 
 ## Categories
 
@@ -142,6 +165,7 @@ It can never show a video that the rules or safety checks hid.
   - up to 600 characters of the description
 
   **What is never sent:**
+  - anything from Facebook (Facebook items are checked only on your device)
   - the video ID or URL
   - thumbnails
   - your watch or browsing history
@@ -163,12 +187,17 @@ It can never show a video that the rules or safety checks hid.
 
 **Permissions:**
 
-| Permission                            | Why                                                                                                                                                                  |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `storage`                             | Settings and statistics, stored locally                                                                                                                              |
-| `https://www.youtube.com/*`           | To filter the page, and to look up the title of a video opened directly (YouTube's public oEmbed endpoint)                                                           |
-| `https://i.ytimg.com/*`               | To check thumbnails. These are the same images YouTube already shows                                                                                                 |
-| `https://api.anthropic.com/*`         | Optional. Requested only after you consent to Claude, and removed when you withdraw                                                                                  |
+| Permission                                              | Why                                                                                                                                  |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `storage`                                               | Settings and statistics, stored locally                                                                                              |
+| `scripting`                                             | To start filtering Facebook and your added websites only after you turn them on. It gives no access to any site by itself            |
+| `https://www.youtube.com/*`                             | To filter the page, and to look up the title of a video opened directly (YouTube's public oEmbed endpoint)                           |
+| `https://i.ytimg.com/*`                                 | To check thumbnails. These are the same images YouTube already shows                                                                 |
+| `https://api.anthropic.com/*`                           | Optional. Requested only after you consent to Claude, and removed when you withdraw                                                  |
+| `facebook.com` (`www.`, `web.`) and `https://*.fbcdn.net/*` | Optional. Requested when you turn Facebook on, and removed when you turn it off. `fbcdn.net` is for checking thumbnails          |
+| Each website you add, and `www.youtube-nocookie.com`    | Optional. Requested when you add the site, and removed when you remove it (the YouTube no-cookie host when you remove the last site) |
+
+The manifest lists `https://*/*` as an optional permission only so that you can add any website. The extension asks for one site at a time, never for all of them.
 
 **Data and privacy:**
 
@@ -214,6 +243,10 @@ It can never show a video that the rules or safety checks hid.
 - Reading YouTube item markup.
 - The feed filter failing closed: errors, timeouts, missing answers, rule changes, recycled elements.
 - The watch-page guard.
+- Facebook: finding and reading tiles, reels and feed posts; the stylesheet; tiles that Facebook reuses; which video the player check is tied to; skipping reels.
+- Other websites: recognising YouTube embeds and placeholders, hiding everything else, and finding the page an embed sits in.
+
+`tests/unit` also covers which site scripts are registered for which settings and permissions.
 
 To confirm that the tests protect the safety rules, six deliberate breaks were introduced one at a time and the suite was run after each. Every break made tests fail:
 
@@ -232,6 +265,9 @@ src/
   classifier/   keyword, risk, category, thumbnail and AI classifiers; policy.ts (the decision rules); the engine
   background/   service worker: message handling, caching, statistics, oEmbed, thumbnails, AI setup
   content/      content script: stylesheet, selectors, metadata extraction, feed filter, watch guard, observer
+    facebook/   Facebook: selectors, tile reading, stylesheet, observer, player check
+    web/        websites you add: YouTube embed detection, stylesheet
+    embed/      inside a YouTube embed on a website you add: hides end screens, holds autoplay
   storage/      settings (chrome.storage), history and API key (IndexedDB), statistics
   popup/, dashboard/, ui/   React pages and shared components
 scripts/        build, icon generation, packaging
@@ -278,7 +314,10 @@ So a YouTube redesign shows up as missing videos, never as unfiltered ones. The 
   - comments under allowed videos
   - search suggestions as you type
   - the audio of ads that play inside the player
-  - YouTube on other sites (embeds) and the YouTube apps
+  - the YouTube and Facebook apps, and YouTube embeds on websites you have not added
+  - Facebook comments, Stories, Messenger and Marketplace
+- **Facebook markup changes often**, and Facebook gives tiles no stable names. The extension finds videos by their links (`/reel/`, `/videos/`, `/watch/?v=`), and anything it cannot tie to one video stays hidden. Its rules are in `src/content/facebook/selectors.ts`. They were checked against logged-out Facebook Watch and video pages in December 2026; the reel viewer needs a signed-in account, so check it after you sign in.
+- **Facebook tiles without an image:** when a tile has no image the extension can read, the thumbnail check is skipped and the tile is decided on its text alone.
 - **Not a parental lock.** Anyone at the computer can bypass it by:
   - turning the extension off
   - using an Incognito window

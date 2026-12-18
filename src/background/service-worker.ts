@@ -27,6 +27,7 @@ import { AiProviderFactory, hasAnthropicPermission } from './ai-factory';
 import { readAiUsage } from './ai-guard';
 import { ClassificationService } from './classification-service';
 import { fetchVideoMetadata } from './oembed';
+import { SiteScripts, chromePermissionCheck } from './site-scripts';
 import { StatsAccumulator } from './stats-accumulator';
 import { FetchThumbnailSource } from './thumbnail-loader';
 
@@ -43,22 +44,40 @@ const service = new ClassificationService({
   fetchMetadata: (videoId, isShort, source) => fetchVideoMetadata(videoId, isShort, source),
 });
 
+const siteScripts = new SiteScripts(chrome.scripting, chromePermissionCheck());
+
+/** Registers the Facebook and website scripts the current settings and permissions call for. */
+function syncSiteScripts(force: boolean): void {
+  void loadSettings(area)
+    .then((settings) => siteScripts.sync(settings.sites, force))
+    .catch(() => undefined);
+}
+
 // ---------------------------------------------------------------- lifecycle
 
 chrome.runtime.onInstalled.addListener((details) => {
   void ensureSettings(area).then(() => {
+    syncSiteScripts(true);
     if (details.reason === 'install') void chrome.runtime.openOptionsPage();
   });
 });
 
 chrome.runtime.onStartup.addListener(() => {
   void service.ready().then(() => service.maybePrune(true));
+  syncSiteScripts(true);
 });
 
-onSettingsChanged((settings) => service.applySettings(settings));
+onSettingsChanged((settings) => {
+  service.applySettings(settings);
+  void siteScripts.sync(settings.sites).catch(() => undefined);
+});
 
-chrome.permissions.onAdded.addListener(() => aiFactory.invalidate());
-chrome.permissions.onRemoved.addListener(() => aiFactory.invalidate());
+for (const event of [chrome.permissions.onAdded, chrome.permissions.onRemoved]) {
+  event.addListener(() => {
+    aiFactory.invalidate();
+    syncSiteScripts(true);
+  });
+}
 
 // ---------------------------------------------------------------- badge
 
