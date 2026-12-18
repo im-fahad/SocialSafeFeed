@@ -14,6 +14,8 @@ export const WEB_STORE_UPDATE_URL = 'https://clients2.google.com/service/update2
 export interface PolicyOptions {
   /** Also block chrome://extensions, so the extension cannot be switched off there. */
   blockExtensionsPage: boolean;
+  /** YouTube Restricted Mode for every profile and every YouTube request, also with the extension off. */
+  youtubeRestrict: 'off' | 'moderate' | 'strict';
   /**
    * The extension's id when it was installed from the Chrome Web Store, else null. Only then can
    * Chrome force-install it; for a copy loaded with "Load unpacked", turning off developer tools
@@ -53,6 +55,13 @@ export function chromePolicies(options: PolicyOptions): PolicyEntry[] {
     { name: 'BrowserGuestModeEnabled', value: false, effect: 'Guest windows cannot be opened.' },
     { name: 'BrowserAddPersonEnabled', value: false, effect: 'New Chrome profiles cannot be added.' },
   ];
+  if (options.youtubeRestrict !== 'off') {
+    policies.push({
+      name: 'ForceYouTubeRestrict',
+      value: options.youtubeRestrict === 'strict' ? 2 : 1,
+      effect: `YouTube Restricted Mode is always ${options.youtubeRestrict === 'strict' ? 'Strict' : 'Moderate'}, even with the extension off.`,
+    });
+  }
   const blocked: string[] = [];
   if (options.blockExtensionsPage) blocked.push('chrome://extensions');
   if (options.storeExtensionId && isExtensionId(options.storeExtensionId)) {

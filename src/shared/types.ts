@@ -107,6 +107,8 @@ export interface DecisionSummary {
 // ---------------------------------------------------------------- settings
 
 export type ShortsMode = 'block-all' | 'approved-only';
+/** YouTube's own Restricted Mode, forced with a request header. */
+export type RestrictedMode = 'off' | 'moderate' | 'strict';
 export type Strictness = 'standard' | 'strict' | 'maximum';
 export type AiProviderId = 'none' | 'chrome-builtin' | 'anthropic';
 /** unknown-only: AI may resolve items the local engine could not. verify-all: AI also re-checks allowed items. */
@@ -165,6 +167,8 @@ export interface Settings {
   blockMusic: boolean;
   blockDance: boolean;
   thumbnailAnalysis: boolean;
+  /** Not part of the rules fingerprint: YouTube applies it, it never changes a decision here. */
+  restrictedMode: RestrictedMode;
   channels: { approved: ApprovedChannel[]; blocked: BlockedChannel[] };
   keywords: KeywordRules;
   ai: AiSettings;

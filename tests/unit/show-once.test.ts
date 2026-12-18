@@ -48,11 +48,11 @@ describe('grants', () => {
 });
 
 describe('Chrome policy files', () => {
-  const unpacked = { blockExtensionsPage: true, storeExtensionId: null };
-  const store = { blockExtensionsPage: false, storeExtensionId: 'abcdefghijklmnopabcdefghijklmnop' };
+  const unpacked = { blockExtensionsPage: true, youtubeRestrict: 'off', storeExtensionId: null } as const;
+  const store = { blockExtensionsPage: false, youtubeRestrict: 'off', storeExtensionId: 'abcdefghijklmnopabcdefghijklmnop' } as const;
 
   it('always closes Incognito, Guest and new profiles', () => {
-    const names = chromePolicies({ blockExtensionsPage: false, storeExtensionId: null }).map((p) => p.name);
+    const names = chromePolicies({ blockExtensionsPage: false, youtubeRestrict: 'off', storeExtensionId: null }).map((p) => p.name);
     expect(names).toEqual(['IncognitoModeAvailability', 'BrowserGuestModeEnabled', 'BrowserAddPersonEnabled']);
   });
 
@@ -66,6 +66,14 @@ describe('Chrome policy files', () => {
     expect(forStore.find((p) => p.name === 'ExtensionInstallForcelist')?.value).toEqual([`${store.storeExtensionId};${WEB_STORE_UPDATE_URL}`]);
     expect(forStore.find((p) => p.name === 'DeveloperToolsAvailability')?.value).toBe(2);
     expect(chromePolicies({ ...store, storeExtensionId: 'not-an-id' }).map((p) => p.name)).not.toContain('ExtensionInstallForcelist');
+  });
+
+  it('forces YouTube Restricted Mode when it is on', () => {
+    const value = (mode: 'off' | 'moderate' | 'strict') =>
+      chromePolicies({ ...unpacked, youtubeRestrict: mode }).find((p) => p.name === 'ForceYouTubeRestrict')?.value;
+    expect(value('strict')).toBe(2);
+    expect(value('moderate')).toBe(1);
+    expect(value('off')).toBeUndefined();
   });
 
   it('writes a macOS profile with the Chrome payload', () => {

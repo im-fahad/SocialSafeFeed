@@ -10,7 +10,7 @@ import type { LockStatus, LockStore } from '../../storage/lock-storage';
 import { Notice, Segmented, ToggleRow } from '../../ui/components';
 import { Icon } from '../../ui/icons';
 import { PinInput, useLock } from '../../ui/lock';
-import { PageHeader, Section } from './shared';
+import { PageHeader, Section, type PageProps } from './shared';
 
 type Message = { tone: 'info' | 'error'; text: string } | null;
 
@@ -83,11 +83,11 @@ function download(filename: string, text: string, type: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-function PolicySection(): JSX.Element {
+function PolicySection({ youtubeRestrict }: { youtubeRestrict: PolicyOptions['youtubeRestrict'] }): JSX.Element {
   const manifest = chrome.runtime.getManifest();
   const fromStore = isWebStoreInstall(manifest.update_url);
   const [blockExtensionsPage, setBlockExtensionsPage] = useState(!fromStore);
-  const options: PolicyOptions = { blockExtensionsPage, storeExtensionId: fromStore ? chrome.runtime.id : null };
+  const options: PolicyOptions = { blockExtensionsPage, youtubeRestrict, storeExtensionId: fromStore ? chrome.runtime.id : null };
   const policies = chromePolicies(options);
 
   return (
@@ -165,7 +165,7 @@ function PolicySection(): JSX.Element {
   );
 }
 
-export function Protection(): JSX.Element {
+export function Protection({ settings }: Pick<PageProps, 'settings'>): JSX.Element {
   const { status, store } = useLock();
   const [message, setMessage] = useState<Message>(null);
 
@@ -243,7 +243,7 @@ export function Protection(): JSX.Element {
         </ul>
       </Section>
 
-      <PolicySection />
+      <PolicySection youtubeRestrict={settings.restrictedMode} />
     </>
   );
 }

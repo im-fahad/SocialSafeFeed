@@ -1,7 +1,7 @@
 import { useState, type JSX } from 'react';
 import { sendRequest } from '../../shared/messages';
 import { defaultSettings } from '../../shared/settings';
-import type { ShortsMode, Strictness } from '../../shared/types';
+import type { RestrictedMode, ShortsMode, Strictness } from '../../shared/types';
 import { errorMessage } from '../../shared/utils/async';
 import { Notice, Segmented, ToggleRow } from '../../ui/components';
 import { PageHeader, Section, type PageProps } from './shared';
@@ -22,6 +22,20 @@ const SHORTS_OPTIONS = [
   { value: 'approved-only', label: 'Approved only' },
   { value: 'block-all', label: 'Block all' },
 ] as const satisfies readonly { value: ShortsMode; label: string }[];
+
+const RESTRICTED_OPTIONS = [
+  { value: 'strict', label: 'Strict' },
+  { value: 'moderate', label: 'Moderate' },
+  { value: 'off', label: 'Off' },
+] as const satisfies readonly { value: RestrictedMode; label: string }[];
+
+const RESTRICTED_HELP: Readonly<Record<RestrictedMode, string>> = {
+  strict: 'Recommended. YouTube leaves out videos it has marked as mature, and hides comments. Your approved categories still decide what is shown.',
+  moderate: 'YouTube leaves out fewer videos than in Strict. Your approved categories still decide what is shown.',
+  off: 'YouTube shows everything it normally would; only this extension filters.',
+};
+
+export const RESTRICTION_CHECK_URL = 'https://www.youtube.com/check_content_restrictions';
 
 export function Filtering({ settings, update }: PageProps): JSX.Element {
   const [message, setMessage] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
@@ -102,6 +116,23 @@ export function Filtering({ settings, update }: PageProps): JSX.Element {
             options={SHORTS_OPTIONS}
             onChange={(next) => void update((s) => ({ ...s, shortsMode: next }))}
           />
+        </Section>
+
+        <Section title="YouTube Restricted Mode" description={RESTRICTED_HELP[settings.restrictedMode]}>
+          <Segmented
+            label="YouTube Restricted Mode"
+            value={settings.restrictedMode}
+            options={RESTRICTED_OPTIONS}
+            onChange={(next) => void update((s) => ({ ...s, restrictedMode: next }))}
+          />
+          <p className="small muted">
+            The extension asks YouTube for Restricted Mode on every request, so it cannot be turned off in YouTube's own menu. It applies while
+            filtering is on, signed in or not.{' '}
+            <a href={RESTRICTION_CHECK_URL} target="_blank" rel="noreferrer">
+              Check what YouTube applies
+            </a>
+            .
+          </p>
         </Section>
 
         <Section title="Maintenance">

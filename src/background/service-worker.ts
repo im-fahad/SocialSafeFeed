@@ -22,11 +22,13 @@ import {
 import { canShowOnce, sanitizeGrants, withGrant } from '../shared/show-once';
 import { errorMessage, withTimeout } from '../shared/utils/async';
 import { IdbClassificationStore } from '../storage/classification-storage';
+import type { Settings } from '../shared/types';
 import { LockStore } from '../storage/lock-storage';
 import { clearApiKey, hasApiKey, setApiKey } from '../storage/secret-storage';
 import { chromeLocalArea, ensureSettings, loadSettings, onSettingsChanged } from '../storage/settings-storage';
 import { AiProviderFactory, hasAnthropicPermission } from './ai-factory';
 import { readAiUsage } from './ai-guard';
+import { effectiveRestrictedMode, syncRestrictedMode } from './restricted-mode';
 import { ClassificationService } from './classification-service';
 import { fetchVideoMetadata } from './oembed';
 import { SiteScripts, chromePermissionCheck } from './site-scripts';
@@ -62,10 +64,18 @@ function syncSiteScripts(force: boolean): void {
     .catch(() => undefined);
 }
 
+/** Adds or removes the YouTube-Restrict header rule to match the settings. */
+function applyRestrictedMode(settings: Settings): void {
+  void syncRestrictedMode(chrome.declarativeNetRequest, effectiveRestrictedMode(settings)).catch((error: unknown) => {
+    console.warn('[YouTube Safe Feed] Could not update the Restricted Mode rule:', errorMessage(error));
+  });
+}
+
 // ---------------------------------------------------------------- lifecycle
 
 chrome.runtime.onInstalled.addListener((details) => {
-  void ensureSettings(area).then(() => {
+  void ensureSettings(area).then((settings) => {
+    applyRestrictedMode(settings);
     syncSiteScripts(true);
     if (details.reason === 'install') void chrome.runtime.openOptionsPage();
   });
@@ -73,11 +83,13 @@ chrome.runtime.onInstalled.addListener((details) => {
 
 chrome.runtime.onStartup.addListener(() => {
   void service.ready().then(() => service.maybePrune(true));
+  void loadSettings(area).then(applyRestrictedMode);
   syncSiteScripts(true);
 });
 
 onSettingsChanged((settings) => {
   service.applySettings(settings);
+  applyRestrictedMode(settings);
   void siteScripts.sync(settings.sites).catch(() => undefined);
 });
 

@@ -25,7 +25,9 @@ describe('manifest', () => {
   it('uses Manifest V3 with the minimum permissions', () => {
     expect(manifest.manifest_version).toBe(3);
     // "scripting" registers the Facebook and website scripts at run time; it gives no site access.
-    expect(manifest.permissions).toEqual(['scripting', 'storage']);
+    // "declarativeNetRequestWithHostAccess" adds the YouTube-Restrict header, only on hosts the
+    // extension already has access to; it adds no install warning of its own.
+    expect(manifest.permissions).toEqual(['declarativeNetRequestWithHostAccess', 'scripting', 'storage']);
     expect(manifest.host_permissions.sort()).toEqual(['https://i.ytimg.com/*', 'https://www.youtube.com/*']);
   });
 

@@ -80,7 +80,7 @@ function Page({ route, props }: { route: Route; props: PageProps }): JSX.Element
     case 'websites':
       return <Websites {...props} />;
     case 'protection':
-      return <Protection />;
+      return <Protection settings={props.settings} />;
     case 'privacy':
       return <Privacy {...props} />;
     case 'show-once':

@@ -21,6 +21,7 @@ import type {
   ApprovedChannel,
   BlockedChannel,
   KeywordRules,
+  RestrictedMode,
   RetentionDays,
   Settings,
   ShortsMode,
@@ -44,6 +45,7 @@ export function defaultSettings(): Settings {
     blockMusic: true,
     blockDance: true,
     thumbnailAnalysis: true,
+    restrictedMode: 'strict',
     channels: { approved: [], blocked: [] },
     keywords: { blocked: [], blockedPhrases: [], allowed: [], category: categoryRecord(() => []) },
     ai: {
@@ -161,6 +163,7 @@ function sanitizeSites(raw: unknown): SiteSettings {
 }
 
 const SHORTS_MODES: readonly ShortsMode[] = ['block-all', 'approved-only'];
+const RESTRICTED_MODES: readonly RestrictedMode[] = ['off', 'moderate', 'strict'];
 const STRICTNESS: readonly Strictness[] = ['standard', 'strict', 'maximum'];
 const AI_PROVIDERS: readonly AiProviderId[] = ['none', 'chrome-builtin', 'anthropic'];
 const AI_MODES: readonly AiMode[] = ['unknown-only', 'verify-all'];
@@ -195,6 +198,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     blockMusic: pickBool(raw['blockMusic'], d.blockMusic),
     blockDance: pickBool(raw['blockDance'], d.blockDance),
     thumbnailAnalysis: pickBool(raw['thumbnailAnalysis'], d.thumbnailAnalysis),
+    restrictedMode: pickEnum(raw['restrictedMode'], RESTRICTED_MODES, d.restrictedMode),
     channels: { approved: sanitizeApproved(channels['approved']), blocked: sanitizeBlocked(channels['blocked']) },
     keywords: sanitizeKeywords(raw['keywords']),
     ai: {

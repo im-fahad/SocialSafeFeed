@@ -25,6 +25,8 @@ The extension filters:
 
 Ads are hidden while filtering is on.
 
+YouTube's own **Restricted Mode** is also forced on (Strict by default), as an extra layer under the allowlist. See [YouTube Restricted Mode](#youtube-restricted-mode).
+
 ## Install
 
 You need Node.js 22.12 or newer and Chrome 120 or newer.
@@ -64,12 +66,22 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 | Blocked channels  | Channels that are always hidden                                                                                                                                         |
 | Keyword rules     | Blocked words and phrases, allowed words, and extra words per category                                                                                                  |
 | History           | Each checked video with its decision and reason. You can approve or block the channel from here                                                                         |
-| Filtering         | Strictness (standard, strict, maximum); music and dance filters; thumbnail check; Shorts mode; re-check all videos; reset                                               |
+| Filtering         | Strictness (standard, strict, maximum); music and dance filters; thumbnail check; Shorts mode; YouTube Restricted Mode; re-check all videos; reset                      |
 | Websites          | Turn Facebook filtering on or off; add or remove other websites to filter. See [Facebook and other websites](#facebook-and-other-websites)                              |
 | Lock & protection | Set, change or remove the parent PIN; how long it stays unlocked; Chrome policy files. See [Parent PIN and protection](#parent-pin-and-protection)                      |
 | Privacy & AI      | History retention, export and import settings, delete data, optional AI review                                                                                          |
 
 **Shorts:** the choices are "Allow approved Shorts only" (the default) or "Block all Shorts". Shorts go through the same checks as ordinary videos. In the Shorts player, a Short that is not approved is skipped: the extension presses YouTube's "Next video" button for you, and the skipped Short is never shown. If 20 Shorts in a row are not approved, or the next Short cannot be reached, it stops and shows a message instead.
+
+## YouTube Restricted Mode
+
+The extension adds the `YouTube-Restrict` header to requests to YouTube, the method Google documents for schools and networks. YouTube then leaves out videos it has marked as mature, and hides comments, whether or not anyone is signed in. YouTube's own Restricted Mode menu cannot turn it off.
+
+- Choose Strict (the default), Moderate or Off under **Settings → Filtering**. It applies only while filtering is on.
+- It never decides what is shown: a video must still pass the allowlist. It only means YouTube offers fewer unsuitable videos in the first place.
+- The header is added only on hosts the extension already has access to: `www.youtube.com`, and `www.youtube-nocookie.com` once you add a website.
+- Check what YouTube applies at `https://www.youtube.com/check_content_restrictions` ("Strict restricted for www").
+- The Chrome policy file on the Lock & protection page also sets `ForceYouTubeRestrict`, which keeps Restricted Mode on even if the extension is turned off.
 
 ## Facebook and other websites
 
@@ -116,6 +128,7 @@ Videos hidden for a safety reason (blocked words, blocked channels, risk, restri
 | `IncognitoModeAvailability` = 1                           | No Incognito windows                                                      |
 | `BrowserGuestModeEnabled` = false                         | No Guest windows                                                          |
 | `BrowserAddPersonEnabled` = false                         | No new Chrome profiles                                                    |
+| `ForceYouTubeRestrict` = 2 (or 1)                         | YouTube Restricted Mode at the level you chose, even with the extension off. Left out when Restricted Mode is off |
 | `URLBlocklist` = `chrome://extensions` (optional)         | The extensions page cannot be opened, so the extension cannot be turned off there |
 | `ExtensionInstallForcelist`, `DeveloperToolsAvailability` = 2 | Only for a copy from the Chrome Web Store: always installed, no developer tools |
 
@@ -224,6 +237,7 @@ It can never show a video that the rules or safety checks hid.
 | Permission                                              | Why                                                                                                                                  |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `storage`                                               | Settings and statistics, stored locally                                                                                              |
+| `declarativeNetRequestWithHostAccess`                   | To add the `YouTube-Restrict` header. It works only on sites the extension already has access to, and shows no warning of its own     |
 | `scripting`                                             | To start filtering Facebook and your added websites only after you turn them on. It gives no access to any site by itself            |
 | `https://www.youtube.com/*`                             | To filter the page, and to look up the title of a video opened directly (YouTube's public oEmbed endpoint)                           |
 | `https://i.ytimg.com/*`                                 | To check thumbnails. These are the same images YouTube already shows                                                                 |
@@ -266,6 +280,7 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 - Storage, including failures.
 - The parent PIN: format rules, hashing, wrong-guess waits, auto-lock, and failing closed when storage cannot be read.
 - Show once: which decisions qualify, grant expiry, and the Chrome policy files.
+- The Restricted Mode header rule and setting.
 - Manifest permissions.
 - Content-stylesheet coverage.
 - AI output parsing and the daily cap.
