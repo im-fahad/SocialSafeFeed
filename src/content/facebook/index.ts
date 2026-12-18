@@ -4,6 +4,7 @@
  * content-facebook.css, which hides every video and video thumbnail until it is allowed; this
  * script only ever grants visibility.
  */
+import { applyLanguage } from '../../i18n';
 import { CONTENT_TIMING, TIMEOUTS } from '../../shared/constants';
 import { parseTabRequest } from '../../shared/messages';
 import { defaultSettings, rulesFingerprint } from '../../shared/settings';
@@ -128,6 +129,7 @@ function main(): void {
     const enabled = next.enabled && next.sites.facebook;
     const enabledChanged = enabled !== active;
     settings = next;
+    applyLanguage(next.uiLanguage);
     rulesVersion = nextVersion;
     active = enabled;
     if (enabled) root.removeAttribute(OFF_ATTR);

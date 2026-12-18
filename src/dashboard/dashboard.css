@@ -58,6 +58,18 @@ body {
   gap: 2px;
 }
 
+/* Sits at the bottom of the sidebar, under the navigation. */
+.language-picker {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 0 8px;
+}
+
+.language-picker .select {
+  width: 100%;
+}
+
 .nav a {
   display: flex;
   align-items: center;
@@ -410,6 +422,9 @@ body {
 
 .chart {
   display: grid;
+  /* minmax(0, …) lets the chart shrink below the SVG's current width, so the frame can be
+     measured at the card's real width instead of staying at the first-render fallback. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -418,6 +433,11 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.chart-toolbar .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .legend {

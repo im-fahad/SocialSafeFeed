@@ -4,6 +4,7 @@
  * time Chrome shows its prompt, and given back when the site is turned off or removed.
  */
 import { useCallback, useEffect, useState, type JSX, type SubmitEvent } from 'react';
+import { msg, t } from '../../i18n';
 import { FACEBOOK_PERMISSION_ORIGINS, MAX_CUSTOM_SITES, YOUTUBE_NOCOOKIE_ORIGIN, parseSiteInput, siteOrigins } from '../../shared/sites';
 import { errorMessage } from '../../shared/utils/async';
 import { Notice, ToggleRow } from '../../ui/components';
@@ -12,7 +13,7 @@ import { PageHeader, Section, type PageProps } from './shared';
 
 type Message = { tone: 'info' | 'error'; text: string } | null;
 
-const RELOAD_HINT = 'Tabs that are already open start filtering after you reload them.';
+const RELOAD_HINT = msg('Tabs that are already open start filtering after you reload them.');
 
 function hasOrigins(origins: readonly string[]): Promise<boolean> {
   return chrome.permissions.contains({ origins: [...origins] }).catch(() => false);
@@ -45,7 +46,11 @@ function useAccess(keys: readonly string[]): { access: Record<string, boolean>; 
 }
 
 function Status({ on, granted }: { on: boolean; granted: boolean | undefined }): JSX.Element {
-  const [color, label] = !on ? ['var(--axis)', 'Off'] : granted === false ? ['var(--warning)', 'Access needed'] : ['var(--good)', 'Filtering'];
+  const [color, label] = !on
+    ? ['var(--axis)', t('Off')]
+    : granted === false
+      ? ['var(--warning)', t('Access needed')]
+      : ['var(--good)', t('Filtering')];
   return (
     <span className="badge">
       <span className="badge-dot" style={{ background: color }} aria-hidden="true" />
@@ -68,15 +73,15 @@ export function Websites({ settings, update }: PageProps): JSX.Element {
         // Must be the first thing in the click: Chrome shows the prompt only for a user gesture.
         const granted = await chrome.permissions.request({ origins: [...FACEBOOK_PERMISSION_ORIGINS] });
         if (!granted) {
-          setMessage({ tone: 'error', text: 'Chrome did not allow access to Facebook, so Facebook stays unfiltered.' });
+          setMessage({ tone: 'error', text: t('Chrome did not allow access to Facebook, so Facebook stays unfiltered.') });
           return;
         }
         if (await update((s) => ({ ...s, sites: { ...s.sites, facebook: true } }))) {
-          setMessage({ tone: 'info', text: `Facebook filtering is on. ${RELOAD_HINT}` });
+          setMessage({ tone: 'info', text: `${t('Facebook filtering is on.')} ${t(RELOAD_HINT)}` });
         }
       } else if (await update((s) => ({ ...s, sites: { ...s.sites, facebook: false } }))) {
         await chrome.permissions.remove({ origins: [...FACEBOOK_PERMISSION_ORIGINS] }).catch(() => false);
-        setMessage({ tone: 'info', text: 'Facebook filtering is off and the extension no longer has access to Facebook.' });
+        setMessage({ tone: 'info', text: t('Facebook filtering is off and the extension no longer has access to Facebook.') });
       }
     } catch (e) {
       setMessage({ tone: 'error', text: errorMessage(e) });
@@ -88,7 +93,7 @@ export function Websites({ settings, update }: PageProps): JSX.Element {
   const grant = async (origins: string[]): Promise<void> => {
     try {
       const granted = await chrome.permissions.request({ origins });
-      if (!granted) setMessage({ tone: 'error', text: 'Chrome did not allow access.' });
+      if (!granted) setMessage({ tone: 'error', text: t('Chrome did not allow access.') });
     } catch (e) {
       setMessage({ tone: 'error', text: errorMessage(e) });
     } finally {
@@ -101,16 +106,16 @@ export function Websites({ settings, update }: PageProps): JSX.Element {
     setMessage(null);
     const parsed = parseSiteInput(input);
     if (!parsed.ok) {
-      setMessage({ tone: 'error', text: parsed.error });
+      setMessage({ tone: 'error', text: t(parsed.error) });
       return;
     }
     const { host } = parsed;
     if (custom.includes(host)) {
-      setMessage({ tone: 'error', text: `${host} is already on the list.` });
+      setMessage({ tone: 'error', text: t('{host} is already on the list.', { host }) });
       return;
     }
     if (custom.length >= MAX_CUSTOM_SITES) {
-      setMessage({ tone: 'error', text: `You can add up to ${String(MAX_CUSTOM_SITES)} websites.` });
+      setMessage({ tone: 'error', text: t('You can add up to {n} websites.', { n: MAX_CUSTOM_SITES }) });
       return;
     }
     setBusy(true);
@@ -118,12 +123,12 @@ export function Websites({ settings, update }: PageProps): JSX.Element {
       // The privacy-enhanced YouTube player some sites embed is included in the same prompt.
       const granted = await chrome.permissions.request({ origins: [...siteOrigins(host), YOUTUBE_NOCOOKIE_ORIGIN] });
       if (!granted) {
-        setMessage({ tone: 'error', text: `Chrome did not allow access to ${host}, so it was not added.` });
+        setMessage({ tone: 'error', text: t('Chrome did not allow access to {host}, so it was not added.', { host }) });
         return;
       }
       if (await update((s) => ({ ...s, sites: { ...s.sites, custom: [...s.sites.custom.filter((h) => h !== host), host] } }))) {
         setInput('');
-        setMessage({ tone: 'info', text: `${host} added. ${RELOAD_HINT}` });
+        setMessage({ tone: 'info', text: `${t('{host} added.', { host })} ${t(RELOAD_HINT)}` });
       }
     } catch (e) {
       setMessage({ tone: 'error', text: errorMessage(e) });
@@ -138,49 +143,59 @@ export function Websites({ settings, update }: PageProps): JSX.Element {
     if (!(await update((s) => ({ ...s, sites: { ...s.sites, custom: s.sites.custom.filter((h) => h !== host) } })))) return;
     await chrome.permissions.remove({ origins: siteOrigins(host) }).catch(() => false);
     if (custom.length === 1) await chrome.permissions.remove({ origins: [YOUTUBE_NOCOOKIE_ORIGIN] }).catch(() => false);
-    setMessage({ tone: 'info', text: `${host} removed. Reload its open tabs to stop filtering them.` });
+    setMessage({ tone: 'info', text: t('{host} removed. Reload its open tabs to stop filtering them.', { host }) });
     refresh();
   };
 
   return (
     <>
       <PageHeader
-        title="Websites"
-        description="YouTube is always filtered. Turn on Facebook, or add other websites, to filter their videos with the same rules: only videos in your approved categories are shown."
+        title={t('Websites')}
+        description={t(
+          'YouTube is always filtered. Turn on Facebook, or add other websites, to filter their videos with the same rules: only videos in your approved categories are shown.',
+        )}
       />
       <div className="stack">
         {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
 
         <Section title="Facebook" actions={<Status on={facebook} granted={access['facebook']} />}>
           <ToggleRow
-            label="Filter Facebook videos and reels"
-            description="Watch, reels, videos in your feed and the reel viewer. Reels that are not approved are skipped. Chrome asks for access to facebook.com and its image server."
+            label={t('Filter Facebook videos and reels')}
+            description={t(
+              'Watch, reels, videos in your feed and the reel viewer. Reels that are not approved are skipped. Chrome asks for access to facebook.com and its image server.',
+            )}
             checked={facebook}
             onChange={(next) => void setFacebook(next)}
           />
           {facebook && access['facebook'] === false ? (
             <div className="button-row">
-              <Notice tone="error">Chrome no longer gives the extension access to Facebook, so Facebook is not being filtered.</Notice>
+              <Notice tone="error">{t('Chrome no longer gives the extension access to Facebook, so Facebook is not being filtered.')}</Notice>
               <button type="button" className="btn primary" onClick={() => void grant([...FACEBOOK_PERMISSION_ORIGINS])}>
-                Give access again
+                {t('Give access again')}
               </button>
             </div>
           ) : null}
           <ul className="plain-list small muted">
-            <li>Facebook shows less about a video than YouTube does, usually just the caption and the page name, so more of its videos stay hidden.</li>
-            <li>Captions and thumbnails are checked on this device. They are never sent to Claude, even if you turned Claude on.</li>
-            <li>Facebook changes its pages often. If something slips through or everything is hidden, reload the tab.</li>
+            <li>
+              {t(
+                'Facebook shows less about a video than YouTube does, usually just the caption and the page name, so more of its videos stay hidden.',
+              )}
+            </li>
+            <li>{t('Captions and thumbnails are checked on this device. They are never sent to Claude, even if you turned Claude on.')}</li>
+            <li>{t('Facebook changes its pages often. If something slips through or everything is hidden, reload the tab.')}</li>
           </ul>
         </Section>
 
         <Section
-          title="Other websites"
-          description="On these websites every video is hidden. Embedded YouTube videos are checked and shown if they are approved; videos from other players cannot be checked, so they stay hidden."
+          title={t('Other websites')}
+          description={t(
+            'On these websites every video is hidden. Embedded YouTube videos are checked and shown if they are approved; videos from other players cannot be checked, so they stay hidden.',
+          )}
         >
           <form className="add-channel" onSubmit={(e) => void addSite(e)}>
             <div className="field grow">
               <label className="field-label" htmlFor="add-site">
-                Website
+                {t('Website')}
               </label>
               <input
                 id="add-site"
@@ -193,20 +208,20 @@ export function Websites({ settings, update }: PageProps): JSX.Element {
               />
             </div>
             <button type="submit" className="btn primary" disabled={busy || !input.trim()}>
-              <Icon name="plus" /> Add website
+              <Icon name="plus" /> {t('Add website')}
             </button>
           </form>
 
           {custom.length === 0 ? (
-            <p className="muted">No websites yet.</p>
+            <p className="muted">{t('No websites yet.')}</p>
           ) : (
             <table className="data-table">
               <thead>
                 <tr>
-                  <th scope="col">Website</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">{t('Website')}</th>
+                  <th scope="col">{t('Status')}</th>
                   <th scope="col">
-                    <span className="visually-hidden">Actions</span>
+                    <span className="visually-hidden">{t('Actions')}</span>
                   </th>
                 </tr>
               </thead>
@@ -215,7 +230,7 @@ export function Websites({ settings, update }: PageProps): JSX.Element {
                   <tr key={host}>
                     <td>
                       <div className="strong">{host}</div>
-                      <div className="small muted">and its subdomains</div>
+                      <div className="small muted">{t('and its subdomains')}</div>
                     </td>
                     <td>
                       <Status on granted={access[host]} />
@@ -223,11 +238,11 @@ export function Websites({ settings, update }: PageProps): JSX.Element {
                     <td className="row-actions">
                       {access[host] === false ? (
                         <button type="button" className="btn small" onClick={() => void grant(siteOrigins(host))}>
-                          Give access
+                          {t('Give access')}
                         </button>
                       ) : null}
                       <button type="button" className="btn small danger" onClick={() => void removeSite(host)}>
-                        Remove
+                        {t('Remove')}
                       </button>
                     </td>
                   </tr>

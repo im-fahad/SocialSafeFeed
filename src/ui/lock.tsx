@@ -4,10 +4,12 @@
  * worker), so these screens are the friendly front of the check, not the check itself.
  */
 import { useCallback, useEffect, useState, type JSX, type SubmitEvent } from 'react';
+import { t } from '../i18n';
 import { PIN_LENGTH } from '../shared/pin';
 import { errorMessage } from '../shared/utils/async';
 import { LockStore, onLockChanged, type LockStatus, type VerifyResult } from '../storage/lock-storage';
 import { Notice } from './components';
+import { formatTime } from './format';
 import { Icon } from './icons';
 
 export interface LockState {
@@ -59,10 +61,12 @@ export function useLock(): LockState {
 export function verifyMessage(result: Exclude<VerifyResult, { ok: true }>): string {
   const seconds = Math.ceil(result.waitMs / 1000);
   if (result.reason === 'wait' || seconds > 0) {
-    const wait = seconds >= 90 ? `${String(Math.ceil(seconds / 60))} minutes` : `${String(seconds)} seconds`;
-    return result.reason === 'wrong' ? `That PIN is not right. Too many tries: wait ${wait}.` : `Too many wrong PINs. Try again in ${wait}.`;
+    const wait = seconds >= 90 ? t('{n} minutes', { n: Math.ceil(seconds / 60) }) : t('{n} seconds', { n: seconds });
+    return result.reason === 'wrong'
+      ? t('That PIN is not right. Too many tries: wait {wait}.', { wait })
+      : t('Too many wrong PINs. Try again in {wait}.', { wait });
   }
-  return 'That PIN is not right.';
+  return t('That PIN is not right.');
 }
 
 export function PinInput({
@@ -116,7 +120,7 @@ export function UnlockForm({ store, status, idPrefix = 'unlock' }: { store: Lock
       if (!result.ok) setMessage(verifyMessage(result));
       else setMessage(null);
     } catch (e) {
-      setMessage(`Could not check the PIN: ${errorMessage(e)}`);
+      setMessage(t('Could not check the PIN: {error}', { error: errorMessage(e) }));
     } finally {
       setPin('');
       setBusy(false);
@@ -125,10 +129,10 @@ export function UnlockForm({ store, status, idPrefix = 'unlock' }: { store: Lock
 
   return (
     <form className="unlock-form" onSubmit={(e) => void submit(e)}>
-      <PinInput id={`${idPrefix}-pin`} label="Parent PIN" value={pin} onChange={setPin} autoFocus disabled={busy || waiting} />
+      <PinInput id={`${idPrefix}-pin`} label={t('Parent PIN')} value={pin} onChange={setPin} autoFocus disabled={busy || waiting} />
       <button type="submit" className="btn primary" disabled={busy || waiting || pin.length < PIN_LENGTH.min}>
         <Icon name="key" size={14} />
-        Unlock
+        {t('Unlock')}
       </button>
       {waiting && !message ? (
         <Notice tone="error">{verifyMessage({ ok: false, reason: 'wait', waitMs: status.waitMs })}</Notice>
@@ -146,12 +150,13 @@ export function LockScreen({ store, status }: { store: LockStore; status: LockSt
         <span className="lock-mark" aria-hidden="true">
           <Icon name="lock" size={22} />
         </span>
-        <h1>Settings are locked</h1>
-        <p className="muted">A parent set a PIN for these settings. Enter it to see or change them.</p>
+        <h1>{t('Settings are locked')}</h1>
+        <p className="muted">{t('A parent set a PIN for these settings. Enter it to see or change them.')}</p>
         <UnlockForm store={store} status={status} />
         <p className="small muted">
-          Forgot the PIN? Remove the extension from chrome://extensions and add it again. That clears every setting, so the
-          approved channels and categories have to be set up again.
+          {t(
+            'Forgot the PIN? Remove the extension from chrome://extensions and add it again. That clears every setting, so the approved channels and categories have to be set up again.',
+          )}
         </p>
       </div>
     </div>
@@ -161,13 +166,12 @@ export function LockScreen({ store, status }: { store: LockStore; status: LockSt
 /** "Unlocked until 14:05" with a Lock now button, for page headers. */
 export function LockBadge({ store, status }: { store: LockStore; status: LockStatus }): JSX.Element | null {
   if (!status.hasPin || !status.unlocked) return null;
-  const until = new Date(status.unlockedUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return (
     <div className="lock-badge">
-      <span className="small muted">Unlocked until {until}</span>
+      <span className="small muted">{t('Unlocked until {time}', { time: formatTime(status.unlockedUntil) })}</span>
       <button type="button" className="btn small" onClick={() => void store.lockNow()}>
         <Icon name="lock" size={12} />
-        Lock now
+        {t('Lock now')}
       </button>
     </div>
   );

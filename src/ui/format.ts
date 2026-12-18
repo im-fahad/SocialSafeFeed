@@ -1,46 +1,70 @@
+import { language, locale, msg } from '../i18n';
 import type { FinalDecision } from '../shared/types';
 
-const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
-const full = new Intl.NumberFormat();
+/** Intl formatters for the interface language, made once per language. */
+function cached<T>(make: (loc: string | undefined) => T): () => T {
+  const byLang = new Map<string, T>();
+  return () => {
+    const lang = language();
+    let value = byLang.get(lang);
+    if (value === undefined) {
+      value = make(locale());
+      byLang.set(lang, value);
+    }
+    return value;
+  };
+}
+
+const compact = cached((loc) => new Intl.NumberFormat(loc, { notation: 'compact', maximumFractionDigits: 1 }));
+const full = cached((loc) => new Intl.NumberFormat(loc));
+const percent = cached((loc) => new Intl.NumberFormat(loc, { style: 'percent', maximumFractionDigits: 0 }));
+const relative = cached((loc) => new Intl.RelativeTimeFormat(loc, { numeric: 'auto' }));
 
 /** 1,284 in full below 10,000; 12.9K above. */
 export function formatCount(value: number): string {
-  return value < 10_000 ? full.format(value) : compact.format(value);
+  return value < 10_000 ? full().format(value) : compact().format(value);
 }
 
 export function formatPercent(part: number, whole: number): string {
-  if (whole <= 0) return '0%';
-  return `${Math.round((part / whole) * 100)}%`;
+  return percent().format(whole <= 0 ? 0 : Math.round((part / whole) * 100) / 100);
 }
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+export function formatTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString(locale() ?? [], { hour: '2-digit', minute: '2-digit' });
+}
+
+export function formatDateTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleString(locale() ?? [], { dateStyle: 'medium', timeStyle: 'short' });
+}
 
 export function formatRelative(timestamp: number, now: number = Date.now()): string {
+  const rtf = relative();
   const seconds = Math.round((timestamp - now) / 1000);
   const abs = Math.abs(seconds);
-  if (abs < 60) return relative.format(seconds, 'second');
-  if (abs < 3600) return relative.format(Math.round(seconds / 60), 'minute');
-  if (abs < 86_400) return relative.format(Math.round(seconds / 3600), 'hour');
-  return relative.format(Math.round(seconds / 86_400), 'day');
+  if (abs < 60) return rtf.format(seconds, 'second');
+  if (abs < 3600) return rtf.format(Math.round(seconds / 60), 'minute');
+  if (abs < 86_400) return rtf.format(Math.round(seconds / 3600), 'hour');
+  return rtf.format(Math.round(seconds / 86_400), 'day');
 }
 
 export function formatDayLabel(day: string): string {
   const [y, m, d] = day.split('-').map(Number);
   if (!y || !m || !d) return day;
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short' });
+  return new Date(y, m - 1, d).toLocaleDateString(locale(), { weekday: 'short' });
 }
 
 export function formatFullDay(day: string): string {
   const [y, m, d] = day.split('-').map(Number);
   if (!y || !m || !d) return day;
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  return new Date(y, m - 1, d).toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' });
 }
 
+/** English labels; show them with t(). */
 export const DECISION_LABEL: Readonly<Record<FinalDecision, string>> = {
-  ALLOWED: 'Shown',
-  BLOCKED: 'Blocked',
-  UNKNOWN: 'Not verified',
-  ERROR: 'Check failed',
+  ALLOWED: msg('Shown'),
+  BLOCKED: msg('Blocked'),
+  UNKNOWN: msg('Not verified'),
+  ERROR: msg('Check failed'),
 };
 
 /** Status colour per decision; always rendered with a text label, never colour alone. */

@@ -3,6 +3,7 @@
  * shadow root so YouTube's styles and scripts cannot restyle or read it, and built only with
  * createElement/textContent (no HTML strings).
  */
+import { t } from '../i18n';
 
 const STYLE = `
 :host { all: initial; }
@@ -122,9 +123,9 @@ export class Overlay {
     this.mode = 'orphan';
     this.render('blocking', (card) => {
       card.append(
-        this.text('h2', 'title', 'YouTube Safe Feed was updated'),
-        this.text('p', 'reason', 'Reload this page to keep filtering. New videos stay hidden until then.'),
-        this.buttons([{ label: 'Reload page', primary: true, run: () => this.doc.location.reload() }]),
+        this.text('h2', 'title', t('YouTube Safe Feed was updated')),
+        this.text('p', 'reason', t('Reload this page to keep filtering. New videos stay hidden until then.')),
+        this.buttons([{ label: t('Reload page'), primary: true, run: () => this.doc.location.reload() }]),
       );
     });
   }

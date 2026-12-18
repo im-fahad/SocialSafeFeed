@@ -27,6 +27,7 @@ import type {
   ShortsMode,
   SiteSettings,
   Strictness,
+  UiLanguage,
 } from './types';
 import { fnv1a, stableStringify } from './utils/hash';
 import { cleanText, normalizeAndTokenize } from './utils/text';
@@ -46,6 +47,7 @@ export function defaultSettings(): Settings {
     blockDance: true,
     thumbnailAnalysis: true,
     restrictedMode: 'strict',
+    uiLanguage: 'auto',
     channels: { approved: [], blocked: [] },
     keywords: { blocked: [], blockedPhrases: [], allowed: [], category: categoryRecord(() => []) },
     ai: {
@@ -165,6 +167,7 @@ function sanitizeSites(raw: unknown): SiteSettings {
 const SHORTS_MODES: readonly ShortsMode[] = ['block-all', 'approved-only'];
 const RESTRICTED_MODES: readonly RestrictedMode[] = ['off', 'moderate', 'strict'];
 const STRICTNESS: readonly Strictness[] = ['standard', 'strict', 'maximum'];
+const UI_LANGUAGES: readonly UiLanguage[] = ['auto', 'en', 'bn'];
 const AI_PROVIDERS: readonly AiProviderId[] = ['none', 'chrome-builtin', 'anthropic'];
 const AI_MODES: readonly AiMode[] = ['unknown-only', 'verify-all'];
 const RETENTION: readonly RetentionDays[] = [0, 1, 7, 30];
@@ -199,6 +202,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     blockDance: pickBool(raw['blockDance'], d.blockDance),
     thumbnailAnalysis: pickBool(raw['thumbnailAnalysis'], d.thumbnailAnalysis),
     restrictedMode: pickEnum(raw['restrictedMode'], RESTRICTED_MODES, d.restrictedMode),
+    uiLanguage: pickEnum(raw['uiLanguage'], UI_LANGUAGES, d.uiLanguage),
     channels: { approved: sanitizeApproved(channels['approved']), blocked: sanitizeBlocked(channels['blocked']) },
     keywords: sanitizeKeywords(raw['keywords']),
     ai: {

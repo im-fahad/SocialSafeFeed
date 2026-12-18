@@ -3,6 +3,7 @@
  * legend above, per-column tooltip on hover and keyboard focus, and a table view.
  */
 import { useRef, useState, type JSX } from 'react';
+import { t } from '../../i18n';
 import { formatCount, formatDayLabel, formatFullDay } from '../../ui/format';
 import { niceScale, useWidth } from './useWidth';
 
@@ -51,30 +52,30 @@ export function DailyChart({ rows }: { rows: readonly DayRow[] }): JSX.Element {
   return (
     <div className="chart">
       <div className="chart-toolbar">
-        <ul className="legend" aria-label="Legend">
+        <ul className="legend" aria-label={t('Legend')}>
           <li>
-            <span className="legend-swatch" style={{ background: 'var(--series-1)' }} aria-hidden="true" /> Shown
+            <span className="legend-swatch" style={{ background: 'var(--series-1)' }} aria-hidden="true" /> {t('Shown')}
           </li>
           <li>
-            <span className="legend-swatch" style={{ background: 'var(--series-2)' }} aria-hidden="true" /> Hidden
+            <span className="legend-swatch" style={{ background: 'var(--series-2)' }} aria-hidden="true" /> {t('Hidden')}
           </li>
         </ul>
         <button type="button" className="btn ghost small" onClick={() => setAsTable((v) => !v)} aria-pressed={asTable}>
-          {asTable ? 'Show chart' : 'Show as table'}
+          {asTable ? t('Show chart') : t('Show as table')}
         </button>
       </div>
 
       {asTable ? (
         <table className="data-table">
-          <caption className="visually-hidden">Videos shown and hidden per day</caption>
+          <caption className="visually-hidden">{t('Videos shown and hidden per day')}</caption>
           <thead>
             <tr>
-              <th scope="col">Day</th>
+              <th scope="col">{t('Day')}</th>
               <th scope="col" className="num">
-                Shown
+                {t('Shown')}
               </th>
               <th scope="col" className="num">
-                Hidden
+                {t('Hidden')}
               </th>
             </tr>
           </thead>
@@ -90,20 +91,20 @@ export function DailyChart({ rows }: { rows: readonly DayRow[] }): JSX.Element {
         </table>
       ) : (
         <div className="chart-frame" ref={ref}>
-          <svg width={width} height={HEIGHT} role="img" aria-label="Videos shown and hidden over the last 7 days">
-            {ticks.map((t) => (
-              <g key={t}>
+          <svg width={width} height={HEIGHT} role="img" aria-label={t('Videos shown and hidden over the last 7 days')}>
+            {ticks.map((tick) => (
+              <g key={tick}>
                 <line
                   x1={M.left}
                   x2={M.left + plotW}
-                  y1={y(t)}
-                  y2={y(t)}
-                  stroke={t === 0 ? 'var(--axis)' : 'var(--grid)'}
+                  y1={y(tick)}
+                  y2={y(tick)}
+                  stroke={tick === 0 ? 'var(--axis)' : 'var(--grid)'}
                   strokeWidth={1}
                   shapeRendering="crispEdges"
                 />
-                <text x={M.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="tick">
-                  {formatCount(t)}
+                <text x={M.left - 8} y={y(tick)} dy="0.32em" textAnchor="end" className="tick">
+                  {formatCount(tick)}
                 </text>
               </g>
             ))}
@@ -129,7 +130,11 @@ export function DailyChart({ rows }: { rows: readonly DayRow[] }): JSX.Element {
                     fill="transparent"
                     tabIndex={0}
                     role="img"
-                    aria-label={`${formatFullDay(r.day)}: ${formatCount(r.shown)} shown, ${formatCount(r.hidden)} hidden`}
+                    aria-label={t('{day}: {shown} shown, {hidden} hidden', {
+                      day: formatFullDay(r.day),
+                      shown: formatCount(r.shown),
+                      hidden: formatCount(r.hidden),
+                    })}
                     onPointerEnter={() => setActive(i)}
                     onPointerLeave={() => setActive(null)}
                     onFocus={() => setActive(i)}
@@ -151,11 +156,11 @@ export function DailyChart({ rows }: { rows: readonly DayRow[] }): JSX.Element {
               <div className="tooltip-title">{formatFullDay(activeRow.day)}</div>
               <div className="tooltip-row">
                 <span className="line-key" style={{ background: 'var(--series-2)' }} />
-                <strong>{formatCount(activeRow.hidden)}</strong> <span className="muted">Hidden</span>
+                <strong>{formatCount(activeRow.hidden)}</strong> <span className="muted">{t('Hidden')}</span>
               </div>
               <div className="tooltip-row">
                 <span className="line-key" style={{ background: 'var(--series-1)' }} />
-                <strong>{formatCount(activeRow.shown)}</strong> <span className="muted">Shown</span>
+                <strong>{formatCount(activeRow.shown)}</strong> <span className="muted">{t('Shown')}</span>
               </div>
             </div>
           ) : null}

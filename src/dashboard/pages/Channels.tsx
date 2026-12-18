@@ -3,7 +3,8 @@
  * an approved channel still goes through the full safety checks.
  */
 import { useState, type SubmitEvent, type JSX } from 'react';
-import { categoryLabel, isApprovableCategory, type ApprovableCategoryId } from '../../rules/categories';
+import { categoryName, t } from '../../i18n';
+import { isApprovableCategory, type ApprovableCategoryId } from '../../rules/categories';
 import { channelKey, channelMatches, parseChannelInput } from '../../rules/channel-identity';
 import { LIMITS } from '../../shared/constants';
 import type { ApprovedChannel, BlockedChannel, ChannelRef, Settings } from '../../shared/types';
@@ -16,7 +17,7 @@ type ListKind = 'approved' | 'blocked';
 function describeIdentity(c: Pick<ChannelRef, 'handle' | 'id'>): string {
   if (c.handle) return c.handle;
   if (c.id) return c.id;
-  return 'Matched by name only';
+  return t('Matched by name only');
 }
 
 export function approveChannel(settings: Settings, ref: ChannelRef, category: ApprovableCategoryId, now = Date.now()): Settings {
@@ -50,23 +51,26 @@ function ChannelLookup({ settings }: { settings: Settings }): JSX.Element {
   if (ref) {
     const blocked = settings.channels.blocked.find((c) => channelMatches(c, ref));
     const approved = settings.channels.approved.find((c) => channelMatches(c, ref));
-    if (blocked) status = `Blocked — every video from ${blocked.name} is hidden.`;
-    else if (approved) status = `Approved for ${categoryLabel(approved.category)} — its videos are still checked for unsafe content.`;
-    else status = 'Not on either list — its videos are judged on their own content.';
+    if (blocked) status = t('Blocked — every video from {name} is hidden.', { name: blocked.name });
+    else if (approved) {
+      status = t('Approved for {category} — its videos are still checked for unsafe content.', {
+        category: categoryName(approved.category),
+      });
+    } else status = t('Not on either list — its videos are judged on their own content.');
   } else if (query.trim()) {
-    status = 'Enter a channel link, @handle, channel id or name.';
+    status = t('Enter a channel link, @handle, channel id or name.');
   }
   return (
     <div className="field">
       <label className="field-label" htmlFor="lookup">
-        Check a channel
+        {t('Check a channel')}
       </label>
       <input
         id="lookup"
         className="input"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="youtube.com/@channel, @handle or name"
+        placeholder={t('youtube.com/@channel, @handle or name')}
         autoComplete="off"
       />
       {status ? <div className="small muted" aria-live="polite">{status}</div> : null}
@@ -84,11 +88,11 @@ function AddChannelForm({ kind, settings, update }: { kind: ListKind } & Pick<Pa
     event.preventDefault();
     const ref = parseChannelInput(input);
     if (!ref) {
-      setMessage({ tone: 'error', text: 'Enter a youtube.com channel link, an @handle, a channel id (UC…) or a channel name.' });
+      setMessage({ tone: 'error', text: t('Enter a youtube.com channel link, an @handle, a channel id (UC…) or a channel name.') });
       return;
     }
     if (list.length >= LIMITS.channelsPerList) {
-      setMessage({ tone: 'error', text: `The list is full (${LIMITS.channelsPerList} channels).` });
+      setMessage({ tone: 'error', text: t('The list is full ({n} channels).', { n: LIMITS.channelsPerList }) });
       return;
     }
     const other = kind === 'approved' ? settings.channels.blocked : settings.channels.approved;
@@ -100,9 +104,9 @@ function AddChannelForm({ kind, settings, update }: { kind: ListKind } & Pick<Pa
     setMessage({
       tone: 'info',
       text: [
-        `${ref.name} ${kind === 'approved' ? 'approved' : 'blocked'}.`,
-        moved ? `It was removed from the ${kind === 'approved' ? 'blocked' : 'approved'} list.` : '',
-        nameOnly ? 'Matching by display name only; a link or @handle is more precise.' : '',
+        kind === 'approved' ? t('{name} approved.', { name: ref.name }) : t('{name} blocked.', { name: ref.name }),
+        moved ? (kind === 'approved' ? t('It was removed from the blocked list.') : t('It was removed from the approved list.')) : '',
+        nameOnly ? t('Matching by display name only; a link or @handle is more precise.') : '',
       ]
         .filter(Boolean)
         .join(' '),
@@ -113,21 +117,21 @@ function AddChannelForm({ kind, settings, update }: { kind: ListKind } & Pick<Pa
     <form className="add-channel" onSubmit={(e) => void submit(e)}>
       <div className="field grow">
         <label className="field-label" htmlFor={`add-${kind}`}>
-          Channel
+          {t('Channel')}
         </label>
         <input
           id={`add-${kind}`}
           className="input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="youtube.com/@channel, @handle, UC… id or name"
+          placeholder={t('youtube.com/@channel, @handle, UC… id or name')}
           autoComplete="off"
         />
       </div>
       {kind === 'approved' ? (
         <div className="field">
           <label className="field-label" htmlFor="add-category">
-            Category
+            {t('Category')}
           </label>
           <select
             id="add-category"
@@ -142,7 +146,7 @@ function AddChannelForm({ kind, settings, update }: { kind: ListKind } & Pick<Pa
         </div>
       ) : null}
       <button type="submit" className="btn primary" disabled={!input.trim()}>
-        <Icon name="plus" /> {kind === 'approved' ? 'Approve' : 'Block'}
+        <Icon name="plus" /> {kind === 'approved' ? t('Approve') : t('Block')}
       </button>
       {message ? (
         <div className="full-row">
@@ -176,33 +180,35 @@ export function Channels({ kind, settings, update, navigate }: PageProps & { kin
   return (
     <>
       <PageHeader
-        title={approved ? 'Approved channels' : 'Blocked channels'}
+        title={approved ? t('Approved channels') : t('Blocked channels')}
         description={
           approved
-            ? 'Approving a channel tells the filter what its videos are usually about. It never skips the safety checks: an unsuitable video from an approved channel is still hidden.'
-            : 'Every video from a blocked channel is hidden, whatever its category.'
+            ? t(
+                'Approving a channel tells the filter what its videos are usually about. It never skips the safety checks: an unsuitable video from an approved channel is still hidden.',
+              )
+            : t('Every video from a blocked channel is hidden, whatever its category.')
         }
       />
       <div className="stack">
-        <Section title={approved ? 'Approve a channel' : 'Block a channel'}>
+        <Section title={approved ? t('Approve a channel') : t('Block a channel')}>
           <AddChannelForm kind={kind} settings={settings} update={update} />
         </Section>
 
-        <Section title={`${list.length} ${list.length === 1 ? 'channel' : 'channels'}`}>
+        <Section title={list.length === 1 ? t('1 channel') : t('{n} channels', { n: list.length })}>
           {list.length === 0 ? (
             <p className="muted">
               {approved
-                ? 'No approved channels yet. You can also approve a channel from the filtering history.'
-                : 'No blocked channels.'}
+                ? t('No approved channels yet. You can also approve a channel from the filtering history.')
+                : t('No blocked channels.')}
             </p>
           ) : (
             <table className="data-table channels">
               <thead>
                 <tr>
-                  <th scope="col">Channel</th>
-                  {approved ? <th scope="col">Category</th> : null}
+                  <th scope="col">{t('Channel')}</th>
+                  {approved ? <th scope="col">{t('Category')}</th> : null}
                   <th scope="col">
-                    <span className="visually-hidden">Actions</span>
+                    <span className="visually-hidden">{t('Actions')}</span>
                   </th>
                 </tr>
               </thead>
@@ -217,7 +223,7 @@ export function Channels({ kind, settings, update, navigate }: PageProps & { kin
                       <td>
                         <select
                           className="select"
-                          aria-label={`Category for ${c.name}`}
+                          aria-label={t('Category for {name}', { name: c.name })}
                           value={c.category}
                           onChange={(e) => {
                             if (isApprovableCategory(e.target.value)) setCategory(c.key, e.target.value);
@@ -233,10 +239,10 @@ export function Channels({ kind, settings, update, navigate }: PageProps & { kin
                         className="btn small"
                         onClick={() => navigate(`history?q=${encodeURIComponent(c.name)}`)}
                       >
-                        Videos
+                        {t('Videos')}
                       </button>
                       <button type="button" className="btn small danger" onClick={() => remove(c.key)}>
-                        Remove
+                        {t('Remove')}
                       </button>
                     </td>
                   </tr>
@@ -246,7 +252,7 @@ export function Channels({ kind, settings, update, navigate }: PageProps & { kin
           )}
         </Section>
 
-        <Section title="Channel status">
+        <Section title={t('Channel status')}>
           <ChannelLookup settings={settings} />
         </Section>
       </div>

@@ -27,6 +27,8 @@ Ads are hidden while filtering is on.
 
 YouTube's own **Restricted Mode** is also forced on (Strict by default), as an extra layer under the allowlist. See [YouTube Restricted Mode](#youtube-restricted-mode).
 
+The interface is in English or Bangla (বাংলা), and the word lists cover Bangla and Banglish titles. See [Bangla](#bangla).
+
 ## Install
 
 You need Node.js 22.12 or newer and Chrome 120 or newer.
@@ -133,6 +135,36 @@ Videos hidden for a safety reason (blocked words, blocked channels, risk, restri
 | `ExtensionInstallForcelist`, `DeveloperToolsAvailability` = 2 | Only for a copy from the Chrome Web Store: always installed, no developer tools |
 
 The last row is left out for a copy loaded with "Load unpacked", because Chrome can only force-install Web Store extensions, and turning off developer tools would also disable an unpacked extension. Install the file yourself: on macOS, open it and approve it in System Settings → Privacy & Security → Profiles; on Windows, double-click it (administrator account needed). `chrome://policy` shows what Chrome applied. These files have been checked by the tests for their content, but not installed on a real Mac or PC.
+
+## Bangla
+
+**Interface.** The popup, the settings pages and the cards shown on YouTube and Facebook are available in Bangla. Choose the language at the bottom of the dashboard's sidebar:
+
+- **Same as the browser** (the default): Bangla when Chrome's language is Bangla, English otherwise.
+- **English**
+- **বাংলা**
+
+Numbers and dates are written with Bengali digits. In Bangla, the reason a video was hidden is a short translated summary; the History page also shows the engine's detailed English reason.
+
+**Word lists.** Every category also has Bangla and Banglish (Bangla in Latin letters) terms, for example:
+
+- নামাজ শিক্ষা, তাফসীর and ওয়াজ মাহফিল for Islamic
+- ছড়া and শিশুদের কার্টুন for Kids
+- এসএসসি and গণিত for Education
+- রান্নার রেসিপি and পিঠা for Cooking & food
+- well-known Bangla news channels for News, such as Somoy TV and Jamuna TV
+
+The safety lists cover Bangla and Banglish too: adult and sexual words are always blocked, and Bangla music, dance and suggestive terms (গান, নাচ, ডিজে গান, হট দৃশ্য, item songs) count as risk.
+
+- Children's rhymes (ছড়া গান), hamd, naat and gojol are judged more leniently by the music filter, as English nursery rhymes and nasheeds are.
+- চটি on its own also means a slipper, so only phrases such as চটি গল্প are blocked.
+
+**Matching Bangla text:**
+
+- A Bangla word matches with its case or plural ending: নামাজ also matches নামাজের and নামাজগুলো. This applies to the last word of a phrase, in the built-in lists and in your own keywords.
+- Invisible joiners (ZWJ, ZWNJ) are ignored, so a blocked word cannot be hidden by inserting one.
+- Bengali, Devanagari and Arabic-Indic digits are read as ordinary digits, so ১৮+ is the same as 18+.
+- Both spellings of য় and ড় (one character, or a letter plus a dot) match.
 
 ## Categories
 
@@ -281,6 +313,7 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 - The parent PIN: format rules, hashing, wrong-guess waits, auto-lock, and failing closed when storage cannot be read.
 - Show once: which decisions qualify, grant expiry, and the Chrome policy files.
 - The Restricted Mode header rule and setting.
+- Translations: every interface string in the source has a Bangla entry with the same placeholders, there are no leftover entries, and language choice, Bengali digits and reason summaries work.
 - Manifest permissions.
 - Content-stylesheet coverage.
 - AI output parsing and the daily cap.
@@ -288,6 +321,7 @@ The manifest lists `https://*/*` as an optional permission only so that you can 
 `tests/integration`:
 
 - The full engine: allowlist, precedence of the rules, Shorts, thumbnail failures and timeouts, the AI stage.
+- Bangla titles: categories, safety terms beating categories, word endings, invisible joiners and Bengali digits.
 - The service worker's caching, statistics and retention.
 - Show once: a grant lets one video play without changing its stored decision, the statistics or the feed, and never overrides a safety block.
 
@@ -314,7 +348,8 @@ To confirm that the tests protect the safety rules, six deliberate breaks were i
 
 ```
 src/
-  rules/        categories (terms, known channels, exclusions), built-in blocked terms
+  rules/        categories (terms, known channels, exclusions), Bangla terms (bangla.ts), built-in blocked terms
+  i18n/         interface language: t() and msg(), and the Bangla dictionary (bn.ts)
   classifier/   keyword, risk, category, thumbnail and AI classifiers; policy.ts (the decision rules); the engine
   background/   service worker: message handling, caching, statistics, oEmbed, thumbnails, AI setup
   content/      content script: stylesheet, selectors, metadata extraction, feed filter, watch guard, observer
@@ -338,6 +373,11 @@ scripts/        build, icon generation, packaging
    - exclusion phrases
 2. Append it to `APPROVABLE_CATEGORIES`. The IDs, settings, popup and settings page all pick it up from there. A new category starts off for people who already have saved settings.
 3. Add tests in `tests/unit/classifiers.test.ts`: a typical title that matches, and a look-alike that must not.
+4. Add Bangla terms for it in `src/rules/bangla.ts`, and Bangla translations of its label and description in `src/i18n/bn.ts`. `tests/unit/i18n.test.ts` fails until the translations are there.
+
+### Adding interface text
+
+Write English text in `t('…')`, or in `msg('…')` for text kept in a constant and shown later with `t(constant)`. Put values in `{name}` placeholders instead of joining strings, so the translation can order them. Then add the Bangla translation to `src/i18n/bn.ts`. `tests/unit/i18n.test.ts` lists any string that has no translation.
 
 Cached decisions are keyed by the settings, `ENGINE_VERSION` and a hash of the built-in word lists (`src/rules/fingerprint.ts`). Editing terms, channels or exclusions therefore re-checks videos automatically. If you change scoring or threshold code, bump `ENGINE_VERSION` in `src/shared/constants.ts`.
 
@@ -356,7 +396,8 @@ So a YouTube redesign shows up as missing videos, never as unfiltered ones. The 
   - Home, Search and a watch page
   - Shorts and a channel page
   - the miniplayer
-- **Non-English titles are often UNKNOWN.** The word lists include some Bengali, Hindi, Urdu and Arabic terms, but far fewer than English ones. Approve channels you trust, or add your own words per category.
+- **Non-English titles are often UNKNOWN.** The Bangla word lists are much smaller than the English ones, and Hindi, Urdu and Arabic have only a few terms. Approve channels you trust, or add your own words per category.
+- **Bangla word endings:** only noun case and plural endings are recognised, on the last word of a phrase. Verb forms (নাচছে, নাচতে) need their own entries.
 - **Text signals can be wrong.**
   - Titles and descriptions can be misleading. Strict mode and the built-in safety terms favour hiding (for example, any title containing "sex" is hidden, even educational ones).
   - The thumbnail check is a simple skin-tone heuristic: a weak signal, not image recognition.

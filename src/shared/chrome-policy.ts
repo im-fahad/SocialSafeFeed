@@ -7,6 +7,7 @@
  * Generated as plain text; nothing here runs or installs anything. The parent downloads the file
  * and installs it themselves (System Settings on macOS, a double-click on Windows).
  */
+import { msg } from '../i18n';
 
 /** Chrome's Web Store update URL, used in ExtensionInstallForcelist. */
 export const WEB_STORE_UPDATE_URL = 'https://clients2.google.com/service/update2/crx';
@@ -51,15 +52,18 @@ export function isWebStoreInstall(url: string | undefined): boolean {
 
 export function chromePolicies(options: PolicyOptions): PolicyEntry[] {
   const policies: PolicyEntry[] = [
-    { name: 'IncognitoModeAvailability', value: 1, effect: 'Incognito windows cannot be opened.' },
-    { name: 'BrowserGuestModeEnabled', value: false, effect: 'Guest windows cannot be opened.' },
-    { name: 'BrowserAddPersonEnabled', value: false, effect: 'New Chrome profiles cannot be added.' },
+    { name: 'IncognitoModeAvailability', value: 1, effect: msg('Incognito windows cannot be opened.') },
+    { name: 'BrowserGuestModeEnabled', value: false, effect: msg('Guest windows cannot be opened.') },
+    { name: 'BrowserAddPersonEnabled', value: false, effect: msg('New Chrome profiles cannot be added.') },
   ];
   if (options.youtubeRestrict !== 'off') {
     policies.push({
       name: 'ForceYouTubeRestrict',
       value: options.youtubeRestrict === 'strict' ? 2 : 1,
-      effect: `YouTube Restricted Mode is always ${options.youtubeRestrict === 'strict' ? 'Strict' : 'Moderate'}, even with the extension off.`,
+      effect:
+        options.youtubeRestrict === 'strict'
+          ? msg('YouTube Restricted Mode is always Strict, even with the extension off.')
+          : msg('YouTube Restricted Mode is always Moderate, even with the extension off.'),
     });
   }
   const blocked: string[] = [];
@@ -69,13 +73,13 @@ export function chromePolicies(options: PolicyOptions): PolicyEntry[] {
       {
         name: 'ExtensionInstallForcelist',
         value: [`${options.storeExtensionId};${WEB_STORE_UPDATE_URL}`],
-        effect: 'YouTube Safe Feed is always installed and cannot be turned off or removed.',
+        effect: msg('YouTube Safe Feed is always installed and cannot be turned off or removed.'),
       },
-      { name: 'DeveloperToolsAvailability', value: 2, effect: 'Developer tools are turned off.' },
+      { name: 'DeveloperToolsAvailability', value: 2, effect: msg('Developer tools are turned off.') },
     );
   }
   if (blocked.length > 0) {
-    policies.push({ name: 'URLBlocklist', value: blocked, effect: 'The Chrome extensions page cannot be opened.' });
+    policies.push({ name: 'URLBlocklist', value: blocked, effect: msg('The Chrome extensions page cannot be opened.') });
   }
   return policies;
 }

@@ -14,6 +14,7 @@
  * videos it paused itself and resumes the main player once the video is allowed. A video the
  * user paused is never started.
  */
+import { msg, reasonText, t } from '../i18n';
 import { canShowOnce } from '../shared/show-once';
 import type { DecisionSummary, MetadataSource, VideoMetadata } from '../shared/types';
 import { LruMap } from '../shared/utils/async';
@@ -50,8 +51,8 @@ export interface PlayerAdapter {
    * player is controlled and feed previews are left alone.
    */
   mayPlay?(media: HTMLMediaElement, playerAllowed: boolean): boolean;
-  /** Singular names used in messages, e.g. { video: 'video', short: 'Short' }. */
-  readonly nouns: { video: string; short: string };
+  /** Names used in messages, in English (they are translated where shown), e.g. { video: 'video', short: 'Short', shorts: 'Shorts' }. */
+  readonly nouns: { video: string; short: string; shorts: string };
 }
 
 export function guardTarget(location: Pick<Location, 'href' | 'pathname'>): GuardTarget | null {
@@ -76,7 +77,7 @@ export function youtubePlayer(doc: Document = document): PlayerAdapter {
       const button = doc.querySelector<HTMLButtonElement>(SHORTS_NEXT_BUTTON_SELECTOR);
       return button && !button.disabled ? () => button.click() : null;
     },
-    nouns: { video: 'video', short: 'Short' },
+    nouns: { video: msg('video'), short: msg('Short'), shorts: msg('Shorts') },
   };
 }
 
@@ -127,8 +128,9 @@ export class WatchGuard {
     this.player = deps.player ?? youtubePlayer(this.doc);
   }
 
+  /** The kind of video, in the interface language. */
   private noun(target: GuardTarget): string {
-    return target.isShort ? this.player.nouns.short : this.player.nouns.video;
+    return t(target.isShort ? this.player.nouns.short : this.player.nouns.video);
   }
 
   start(): void {
@@ -232,7 +234,7 @@ export class WatchGuard {
     this.state = 'pending';
     this.setAllowedAttr(false);
     this.pauseAll();
-    this.deps.overlay.showPending(`Checking this ${this.noun(target)}…`);
+    this.deps.overlay.showPending(t('Checking this {noun}…', { noun: this.noun(target) }));
     void this.classify(target, this.generation);
   }
 
@@ -274,7 +276,11 @@ export class WatchGuard {
     this.setAllowedAttr(false);
     this.pauseAll();
     if (decision.decision === 'ERROR') {
-      this.deps.overlay.showBlocked(`This ${this.noun(target)} is hidden for now`, `${decision.reason}. Trying again…`, this.leaveActions());
+      this.deps.overlay.showBlocked(
+        t('This {noun} is hidden for now', { noun: this.noun(target) }),
+        `${reasonText(decision)}. ${t('Trying again…')}`,
+        this.leaveActions(),
+      );
       this.scheduleRetry(target);
       return;
     }
@@ -288,38 +294,38 @@ export class WatchGuard {
   private showNotApproved(target: GuardTarget, decision: DecisionSummary): void {
     const title =
       decision.reasonCode === 'shorts-disabled'
-        ? `${capitalize(this.player.nouns.short)}s are turned off`
-        : `This ${this.noun(target)} is not on your approved list`;
+        ? t('{nouns} are turned off', { nouns: capitalize(t(this.player.nouns.shorts)) })
+        : t('This {noun} is not on your approved list', { noun: this.noun(target) });
     const actions = this.leaveActions();
     const ask = this.deps.requestShowOnce;
-    if (ask && canShowOnce(decision)) actions.push({ label: 'Show once (parent)', run: () => ask(target) });
-    this.deps.overlay.showBlocked(title, decision.reason, actions);
+    if (ask && canShowOnce(decision)) actions.push({ label: t('Show once (parent)'), run: () => ask(target) });
+    this.deps.overlay.showBlocked(title, reasonText(decision), actions);
   }
 
   private leaveActions(): OverlayAction[] {
     return [
-      { label: 'Go back', primary: true, run: () => this.doc.defaultView?.history.back() },
-      { label: 'Home', run: () => this.doc.location.assign('/') },
+      { label: t('Go back'), primary: true, run: () => this.doc.defaultView?.history.back() },
+      { label: t('Home'), run: () => this.doc.location.assign('/') },
     ];
   }
 
   /** Moves past a Short that is not approved, without ever showing it. */
   private skipShort(decision: DecisionSummary): void {
     if (this.skips >= SKIP_LIMIT) {
-      const plural = `${this.player.nouns.short}s`;
+      const plural = t(this.player.nouns.shorts);
       this.deps.overlay.showBlocked(
-        `No approved ${plural} nearby`,
-        `The last ${String(SKIP_LIMIT)} ${plural} were not on your approved list.`,
+        t('No approved {nouns} nearby', { nouns: plural }),
+        t('The last {n} {nouns} were not on your approved list.', { n: SKIP_LIMIT, nouns: plural }),
         [
           {
-            label: 'Keep looking',
+            label: t('Keep looking'),
             primary: true,
             run: () => {
               this.skips = 0;
               this.skipShort(decision);
             },
           },
-          { label: 'Home', run: () => this.doc.location.assign('/') },
+          { label: t('Home'), run: () => this.doc.location.assign('/') },
         ],
       );
       return;
@@ -335,7 +341,7 @@ export class WatchGuard {
       if (target) this.showNotApproved(target, decision);
       return;
     }
-    this.deps.overlay.showPending(`Skipping a ${this.player.nouns.short} that isn’t approved…`);
+    this.deps.overlay.showPending(t('Skipping a {noun} that isn’t approved…', { noun: t(this.player.nouns.short) }));
     press();
     // If YouTube does not move on (end of the feed, a swallowed click), press once more, then
     // fall back to the card. A new URL bumps the generation and makes this a no-op.

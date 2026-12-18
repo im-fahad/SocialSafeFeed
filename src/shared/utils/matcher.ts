@@ -1,4 +1,4 @@
-import { normalizeAndTokenize } from './text';
+import { bengaliStems, normalizeAndTokenize } from './text';
 
 export interface PhraseMatch<T> {
   phrase: string;
@@ -17,7 +17,8 @@ interface Entry<T> {
 /**
  * Token-sequence phrase matcher. Matches whole words/phrases only, so "sex" never matches
  * "Sussex" and "ai" never matches "said". A trailing plural "s" on a single-word term is
- * tolerated ("documentaries" still needs its own entry; "gadgets" matches "gadget").
+ * tolerated ("documentaries" still needs its own entry; "gadgets" matches "gadget"), and so is
+ * a Bengali case or plural ending on the last word of a term ("হট ভাবি" matches "হট ভাবির").
  */
 export class PhraseMatcher<T> {
   private readonly index = new Map<string, Entry<T>[]>();
@@ -46,6 +47,7 @@ export class PhraseMatcher<T> {
       if (token === undefined) continue;
       this.collect(token, tokens, i, out, false);
       if (token.length > 3 && token.endsWith('s')) this.collect(token.slice(0, -1), tokens, i, out, true);
+      for (const stem of bengaliStems(token)) this.collect(stem, tokens, i, out, true);
     }
     return out;
   }
@@ -59,10 +61,12 @@ export class PhraseMatcher<T> {
       if (i + len > tokens.length) continue;
       let ok = true;
       for (let k = 1; k < len; k++) {
-        if (tokens[i + k] !== entry.tokens[k]) {
-          ok = false;
-          break;
-        }
+        const token = tokens[i + k] ?? '';
+        const expected = entry.tokens[k] ?? '';
+        if (token === expected) continue;
+        if (k === len - 1 && bengaliStems(token).includes(expected)) continue;
+        ok = false;
+        break;
       }
       if (ok) out.push({ phrase: entry.phrase, data: entry.data, start: i, end: i + len });
     }

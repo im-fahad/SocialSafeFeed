@@ -110,6 +110,8 @@ export type ShortsMode = 'block-all' | 'approved-only';
 /** YouTube's own Restricted Mode, forced with a request header. */
 export type RestrictedMode = 'off' | 'moderate' | 'strict';
 export type Strictness = 'standard' | 'strict' | 'maximum';
+/** Interface language: "auto" follows the browser (Bengali when it is set to Bengali). */
+export type UiLanguage = 'auto' | 'en' | 'bn';
 export type AiProviderId = 'none' | 'chrome-builtin' | 'anthropic';
 /** unknown-only: AI may resolve items the local engine could not. verify-all: AI also re-checks allowed items. */
 export type AiMode = 'unknown-only' | 'verify-all';
@@ -169,6 +171,8 @@ export interface Settings {
   thumbnailAnalysis: boolean;
   /** Not part of the rules fingerprint: YouTube applies it, it never changes a decision here. */
   restrictedMode: RestrictedMode;
+  /** Interface only; never part of the rules fingerprint. */
+  uiLanguage: UiLanguage;
   channels: { approved: ApprovedChannel[]; blocked: BlockedChannel[] };
   keywords: KeywordRules;
   ai: AiSettings;

@@ -3,6 +3,7 @@
  * service worker checks the PIN and that the video qualifies, then tells the video's tab.
  */
 import { useEffect, useState, type JSX, type SubmitEvent } from 'react';
+import { reasonText, t } from '../../i18n';
 import { sendRequest } from '../../shared/messages';
 import { PIN_LENGTH } from '../../shared/pin';
 import { canShowOnce } from '../../shared/show-once';
@@ -58,15 +59,15 @@ export function ShowOnce({ query }: { query: URLSearchParams }): JSX.Element {
   }, [videoId]);
 
   useEffect(() => {
-    document.title = 'Show once · YouTube Safe Feed';
+    document.title = `${t('Show once')} · YouTube Safe Feed`;
   }, []);
 
   if (!target) {
     return (
       <div className="lock-screen">
         <div className="card lock-card">
-          <h1>Nothing to show</h1>
-          <p className="muted">This page needs a video. Press “Show once (parent)” on a hidden video to open it.</p>
+          <h1>{t('Nothing to show')}</h1>
+          <p className="muted">{t('This page needs a video. Press “Show once (parent)” on a hidden video to open it.')}</p>
         </div>
       </div>
     );
@@ -98,34 +99,34 @@ export function ShowOnce({ query }: { query: URLSearchParams }): JSX.Element {
         <span className="lock-mark" aria-hidden="true">
           <Icon name="key" size={22} />
         </span>
-        <h1>Show this video once?</h1>
+        <h1>{t('Show this video once?')}</h1>
         {record ? (
           <div className="show-once-video">
-            <div className="strong">{record.title || 'Untitled video'}</div>
-            <div className="small muted">{record.channel.name || 'Unknown channel'}</div>
-            <div className="small">Hidden because: {record.result.reason}</div>
+            <div className="strong">{record.title || t('Untitled video')}</div>
+            <div className="small muted">{record.channel.name || t('Unknown channel')}</div>
+            <div className="small">{t('Hidden because: {reason}', { reason: reasonText(record.result) })}</div>
           </div>
         ) : record === null ? (
-          <p className="small muted">Video {target.videoId}</p>
+          <p className="small muted">{t('Video {id}', { id: target.videoId })}</p>
         ) : (
-          <p className="small muted">Loading…</p>
+          <p className="small muted">{t('Loading…')}</p>
         )}
         {eligible ? (
           <>
-            <p className="muted">It will play in its tab and stay allowed for 3 hours. No rules change.</p>
+            <p className="muted">{t('It will play in its tab and stay allowed for {n} hours. No rules change.', { n: 3 })}</p>
             {result?.ok ? (
               <Notice>{result.message}</Notice>
             ) : (
               <form className="unlock-form" onSubmit={(e) => void submit(e)}>
                 {hasPin ? (
-                  <PinInput id="show-once-pin" label="Parent PIN" value={pin} onChange={setPin} autoFocus disabled={busy} />
+                  <PinInput id="show-once-pin" label={t('Parent PIN')} value={pin} onChange={setPin} autoFocus disabled={busy} />
                 ) : (
                   <Notice>
-                    No parent PIN is set, so anyone can use this button. Set one under Lock &amp; protection in the dashboard.
+                    {t('No parent PIN is set, so anyone can use this button. Set one under Lock & protection in the dashboard.')}
                   </Notice>
                 )}
                 <button type="submit" className="btn primary" disabled={busy || (hasPin && pin.length < PIN_LENGTH.min)}>
-                  Show once
+                  {t('Show once')}
                 </button>
                 {result && !result.ok ? <Notice tone="error">{result.message}</Notice> : null}
               </form>
@@ -133,12 +134,12 @@ export function ShowOnce({ query }: { query: URLSearchParams }): JSX.Element {
           </>
         ) : (
           <Notice tone="error">
-            This video was hidden for a safety reason, so it cannot be shown once. A parent can change the rules in the dashboard instead.
+            {t('This video was hidden for a safety reason, so it cannot be shown once. A parent can change the rules in the dashboard instead.')}
           </Notice>
         )}
         <div className="button-row">
           <button type="button" className="btn ghost" onClick={() => void closeThisTab().catch(() => undefined)}>
-            Close
+            {t('Close')}
           </button>
         </div>
       </div>

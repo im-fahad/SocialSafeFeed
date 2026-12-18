@@ -17,6 +17,8 @@
  * phrases), case- and accent-insensitive.
  */
 
+import { BANGLA_TERMS, type LocalTerms } from './bangla';
+
 export type Weighted = readonly [term: string, weight: number];
 
 export interface CategoryDefinition<Id extends string = string> {
@@ -818,14 +820,33 @@ const ROMANCE: CategoryDefinition<'romance'> = {
   exclude: [],
 };
 
+/**
+ * Adds the Bengali and Banglish terms from bangla.ts to a definition. A term the definition
+ * already lists keeps its English-file weight.
+ */
+function withBangla<T extends CategoryDefinition>(def: T): T {
+  const local: LocalTerms | undefined = (BANGLA_TERMS as Readonly<Record<string, LocalTerms>>)[def.id];
+  if (!local) return def;
+  const known = new Set(def.terms.map(([term]) => term));
+  return {
+    ...def,
+    terms: [...def.terms, ...(local.terms ?? []).filter(([term]) => !known.has(term))],
+    channels: [...def.channels, ...(local.channels ?? []).filter((c) => !def.channels.includes(c))],
+    exclude: [...def.exclude, ...(local.exclude ?? []).filter((x) => !def.exclude.includes(x))],
+  };
+}
+
 // Order is the settings order. The dashboard and popup show categories by CATEGORY_GROUPS.
 export const APPROVABLE_CATEGORIES = [
-  KIDS, ISLAMIC, NEWS, TRAVEL, TECHNOLOGY, EDUCATION, SCIENCE, DOCUMENTARIES, SPORTS,
-  PROGRAMMING, HISTORY, CARTOONS, ANIMATION, MOVIES, MUSIC, COMEDY, GAMING, ENTERTAINMENT,
-  FITNESS, HEALTH, COOKING, NATURE, CRAFTS, HOME, CARS, FINANCE, FASHION,
+  withBangla(KIDS), withBangla(ISLAMIC), withBangla(NEWS), withBangla(TRAVEL), withBangla(TECHNOLOGY),
+  withBangla(EDUCATION), withBangla(SCIENCE), withBangla(DOCUMENTARIES), withBangla(SPORTS),
+  withBangla(PROGRAMMING), withBangla(HISTORY), withBangla(CARTOONS), withBangla(ANIMATION), withBangla(MOVIES),
+  withBangla(MUSIC), withBangla(COMEDY), withBangla(GAMING), withBangla(ENTERTAINMENT), withBangla(FITNESS),
+  withBangla(HEALTH), withBangla(COOKING), withBangla(NATURE), withBangla(CRAFTS), withBangla(HOME),
+  withBangla(CARS), withBangla(FINANCE), withBangla(FASHION),
 ] as const satisfies readonly ApprovableDefinition[];
 
-export const RESTRICTED_CATEGORIES = [ROMANCE] as const satisfies readonly CategoryDefinition[];
+export const RESTRICTED_CATEGORIES = [withBangla(ROMANCE)] as const satisfies readonly CategoryDefinition[];
 
 // Ids are derived from the definitions, so adding a category is a single edit above.
 export type ApprovableCategoryId = (typeof APPROVABLE_CATEGORIES)[number]['id'];

@@ -7,6 +7,7 @@
  * DevTools open on an extension page: a short PIN can be guessed offline from the hash. The
  * dashboard explains how to turn DevTools off with Chrome's own policies.
  */
+import { t } from '../i18n';
 
 export const PIN_LENGTH = { min: 4, max: 8 } as const;
 export const PIN_ITERATIONS = 150_000;
@@ -35,12 +36,12 @@ export const NO_ATTEMPTS: AttemptState = { failures: 0, blockedUntil: 0 };
 
 /** Why a PIN cannot be used, or null if it is fine. */
 export function pinFormatError(pin: string): string | null {
-  if (!/^\d+$/.test(pin)) return 'Use digits only.';
+  if (!/^\d+$/.test(pin)) return t('Use digits only.');
   if (pin.length < PIN_LENGTH.min || pin.length > PIN_LENGTH.max) {
-    return `Use ${String(PIN_LENGTH.min)} to ${String(PIN_LENGTH.max)} digits.`;
+    return t('Use {min} to {max} digits.', { min: PIN_LENGTH.min, max: PIN_LENGTH.max });
   }
-  if (/^(\d)\1+$/.test(pin)) return 'Do not use the same digit for every place.';
-  if ('0123456789'.includes(pin) || '9876543210'.includes(pin)) return 'Do not use a run of digits such as 1234.';
+  if (/^(\d)\1+$/.test(pin)) return t('Do not use the same digit for every place.');
+  if ('0123456789'.includes(pin) || '9876543210'.includes(pin)) return t('Do not use a run of digits such as 1234.');
   return null;
 }
 

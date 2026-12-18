@@ -15,6 +15,7 @@
  *   the URL changes) waits for the new URL.
  * - An element that loads a new source loses its binding (see unbindVideo).
  */
+import { msg } from '../../i18n';
 import type { MetadataSource } from '../../shared/types';
 import { facebookVideoFromUrl } from '../../shared/utils/facebook';
 import { STATE_ATTR } from '../css';
@@ -150,7 +151,7 @@ export function facebookPlayer(doc: Document = document, options: FacebookPlayer
       return media.closest(`[${CARD_ATTR}][${STATE_ATTR}="allowed"]`) !== null;
     },
 
-    nouns: { video: 'video', short: 'reel' },
+    nouns: { video: msg('video'), short: msg('reel'), shorts: msg('reels') },
   };
 }
 

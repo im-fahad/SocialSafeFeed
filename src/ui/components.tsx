@@ -1,5 +1,6 @@
 /** Shared, accessible UI primitives. Plain React; all text is rendered as text nodes. */
 import { useId, useState, type SubmitEvent, type JSX, type ReactNode } from 'react';
+import { t } from '../i18n';
 import { CATEGORY_GROUPS, categoriesInGroup } from '../rules/categories';
 import type { FinalDecision } from '../shared/types';
 import { DECISION_COLOR, DECISION_LABEL, formatCount } from './format';
@@ -103,7 +104,7 @@ export function DecisionBadge({ decision }: { decision: FinalDecision }): JSX.El
   return (
     <span className="badge">
       <span className="badge-dot" style={{ background: DECISION_COLOR[decision] }} aria-hidden="true" />
-      {DECISION_LABEL[decision]}
+      {t(DECISION_LABEL[decision])}
     </span>
   );
 }
@@ -148,13 +149,13 @@ export function TagInput({
     for (const item of items) {
       const clean = normalize(item);
       if (!clean) {
-        setError(`"${item}" is not a usable keyword.`);
+        setError(t('"{item}" is not a usable keyword.', { item }));
         return;
       }
       if (!next.includes(clean)) next.push(clean);
     }
     if (next.length > max) {
-      setError(`At most ${max} entries.`);
+      setError(t('At most {max} entries.', { max }));
       return;
     }
     setError(null);
@@ -179,7 +180,7 @@ export function TagInput({
           spellCheck={false}
         />
         <button type="submit" className="btn" disabled={!draft.trim()}>
-          <Icon name="plus" /> Add
+          <Icon name="plus" /> {t('Add')}
         </button>
       </form>
       {error ? (
@@ -192,14 +193,14 @@ export function TagInput({
           {values.map((value) => (
             <li key={value} className="tag">
               <span>{value}</span>
-              <button type="button" aria-label={`Remove ${value}`} onClick={() => onChange(values.filter((v) => v !== value))}>
+              <button type="button" aria-label={t('Remove {value}', { value })} onClick={() => onChange(values.filter((v) => v !== value))}>
                 <Icon name="x" size={12} />
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <div className="small muted">None yet.</div>
+        <div className="small muted">{t('None yet.')}</div>
       )}
     </div>
   );
@@ -210,10 +211,10 @@ export function CategoryOptions(): JSX.Element {
   return (
     <>
       {CATEGORY_GROUPS.map((group) => (
-        <optgroup key={group.id} label={group.label}>
+        <optgroup key={group.id} label={t(group.label)}>
           {categoriesInGroup(group.id).map((c) => (
             <option key={c.id} value={c.id}>
-              {c.label}
+              {t(c.label)}
             </option>
           ))}
         </optgroup>

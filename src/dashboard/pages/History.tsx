@@ -3,10 +3,11 @@
  * video's channel. Only the fields shown here are stored (no descriptions, no thumbnails).
  */
 import { useCallback, useEffect, useState, type JSX } from 'react';
+import { formatNumber, language, msg, reasonText, t } from '../../i18n';
 import { isApprovableCategory, type ApprovableCategoryId } from '../../rules/categories';
 import { channelMatches } from '../../rules/channel-identity';
 import { sendRequest } from '../../shared/messages';
-import { RISK_DIMENSIONS, type FinalDecision, type VideoRecord } from '../../shared/types';
+import { RISK_DIMENSIONS, type FinalDecision, type RiskDimension, type SignalSource, type VideoRecord } from '../../shared/types';
 import { errorMessage } from '../../shared/utils/async';
 import { CategoryOptions, DecisionBadge, Notice } from '../../ui/components';
 import { DECISION_LABEL, formatRelative } from '../../ui/format';
@@ -15,6 +16,25 @@ import { approveChannel, blockChannel } from './Channels';
 import { PageHeader, Section, type PageProps } from './shared';
 
 const PAGE_SIZE = 50;
+
+const RISK_LABEL: Readonly<Record<RiskDimension, string>> = {
+  adult: msg('adult'),
+  sexual: msg('sexual'),
+  suggestive: msg('suggestive'),
+  dance: msg('dance'),
+  music: msg('music'),
+};
+
+const SIGNAL_LABEL: Readonly<Record<SignalSource, string>> = {
+  keyword: msg('keywords'),
+  risk: msg('safety words'),
+  category: msg('category words'),
+  channel: msg('channel'),
+  thumbnail: msg('thumbnail'),
+  ai: msg('AI review'),
+};
+
+const score = (v: number): string => formatNumber(Math.round(v * 100) / 100);
 const DECISIONS: readonly FinalDecision[] = ['ALLOWED', 'BLOCKED', 'UNKNOWN', 'ERROR'];
 
 function RecordDetails({ record, settings, update }: { record: VideoRecord } & Pick<PageProps, 'settings' | 'update'>): JSX.Element {
@@ -30,37 +50,45 @@ function RecordDetails({ record, settings, update }: { record: VideoRecord } & P
     <div className="record-details">
       <dl className="facts">
         <div>
-          <dt>Category</dt>
+          <dt>{t('Category')}</dt>
           <dd>
-            {r.category ? categoryName(r.category) : 'None'} · confidence {r.confidence.toFixed(2)}
-            {r.secondaryCategories.length > 0 ? ` · also ${r.secondaryCategories.map(categoryName).join(', ')}` : ''}
+            {r.category ? categoryName(r.category) : t('None')} · {t('confidence {value}', { value: score(r.confidence) })}
+            {r.secondaryCategories.length > 0
+              ? ` · ${t('also {list}', { list: r.secondaryCategories.map(categoryName).join(', ') })}`
+              : ''}
           </dd>
         </div>
         <div>
-          <dt>Risk</dt>
-          <dd>{RISK_DIMENSIONS.map((d) => `${d} ${r.risk[d].toFixed(2)}`).join(' · ')}</dd>
+          <dt>{t('Risk')}</dt>
+          <dd>{RISK_DIMENSIONS.map((d) => `${t(RISK_LABEL[d])} ${score(r.risk[d])}`).join(' · ')}</dd>
         </div>
         <div>
-          <dt>Signals used</dt>
-          <dd>{r.signals.join(', ')}</dd>
+          <dt>{t('Signals used')}</dt>
+          <dd>{r.signals.map((s) => t(SIGNAL_LABEL[s])).join(', ')}</dd>
         </div>
         {r.matchedTerms.length > 0 ? (
           <div>
-            <dt>Matched words</dt>
+            <dt>{t('Matched words')}</dt>
             <dd>{r.matchedTerms.join(', ')}</dd>
           </div>
         ) : null}
+        {language() === 'en' ? null : (
+          <div>
+            <dt>{t('Detail (English)')}</dt>
+            <dd lang="en">{r.reason}</dd>
+          </div>
+        )}
       </dl>
       {hasChannel ? (
         <div className="record-actions">
-          <span className="small muted">Channel “{channel.name || channel.handle || channel.id}”:</span>
-          {approved ? <span className="small">approved</span> : null}
-          {blocked ? <span className="small">blocked</span> : null}
+          <span className="small muted">{t('Channel “{name}”:', { name: channel.name || channel.handle || channel.id || '' })}</span>
+          {approved ? <span className="small">{t('approved')}</span> : null}
+          {blocked ? <span className="small">{t('blocked')}</span> : null}
           {!approved ? (
             <>
               <select
                 className="select"
-                aria-label="Category to approve the channel for"
+                aria-label={t('Category to approve the channel for')}
                 value={category}
                 onChange={(e) => {
                   if (isApprovableCategory(e.target.value)) setCategory(e.target.value);
@@ -69,18 +97,18 @@ function RecordDetails({ record, settings, update }: { record: VideoRecord } & P
                 <CategoryOptions />
               </select>
               <button type="button" className="btn small" onClick={() => void update((s) => approveChannel(s, channel, category))}>
-                Approve channel
+                {t('Approve channel')}
               </button>
             </>
           ) : null}
           {!blocked ? (
             <button type="button" className="btn small danger" onClick={() => void update((s) => blockChannel(s, channel))}>
-              Block channel
+              {t('Block channel')}
             </button>
           ) : null}
         </div>
       ) : null}
-      <p className="small muted">Approving a channel never bypasses the safety checks for its videos.</p>
+      <p className="small muted">{t('Approving a channel never bypasses the safety checks for its videos.')}</p>
     </div>
   );
 }
@@ -120,7 +148,7 @@ export function History({ settings, update, initialQuery }: PageProps & { initia
   }, [load]);
 
   const clear = async (): Promise<void> => {
-    if (!window.confirm('Delete the filtering history? Statistics are kept.')) return;
+    if (!window.confirm(t('Delete the filtering history? Statistics are kept.'))) return;
     try {
       await sendRequest({ type: 'clear-history' });
       setRecords([]);
@@ -134,20 +162,23 @@ export function History({ settings, update, initialQuery }: PageProps & { initia
   return (
     <>
       <PageHeader
-        title="Filtering history"
-        description={`Videos checked in the last ${settings.privacy.historyRetentionDays || 0} days, newest first. Change how long this is kept on the Privacy page.`}
+        title={t('Filtering history')}
+        description={t(
+          'Videos checked in the last {days} days, newest first. Change how long this is kept on the Privacy page.',
+          { days: settings.privacy.historyRetentionDays || 0 },
+        )}
         actions={
           <button type="button" className="btn danger" onClick={() => void clear()}>
-            Clear history
+            {t('Clear history')}
           </button>
         }
       />
-      {!persisted ? <Notice>History is turned off, so only videos checked since the browser started are listed.</Notice> : null}
+      {!persisted ? <Notice>{t('History is turned off, so only videos checked since the browser started are listed.')}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
 
       <div className="filter-row" role="search">
         <label className="visually-hidden" htmlFor="history-search">
-          Search titles and channels
+          {t('Search titles and channels')}
         </label>
         <input
           id="history-search"
@@ -155,10 +186,10 @@ export function History({ settings, update, initialQuery }: PageProps & { initia
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search titles and channels"
+          placeholder={t('Search titles and channels')}
         />
         <label className="visually-hidden" htmlFor="history-decision">
-          Decision
+          {t('Decision')}
         </label>
         <select
           id="history-decision"
@@ -166,18 +197,26 @@ export function History({ settings, update, initialQuery }: PageProps & { initia
           value={decision}
           onChange={(e) => setDecision(e.target.value as FinalDecision | 'any')}
         >
-          <option value="any">All decisions</option>
+          <option value="any">{t('All decisions')}</option>
           {DECISIONS.map((d) => (
             <option key={d} value={d}>
-              {DECISION_LABEL[d]}
+              {t(DECISION_LABEL[d])}
             </option>
           ))}
         </select>
       </div>
 
-      <Section title={loading && records.length === 0 ? 'Loading…' : `${records.length}${hasMore ? '+' : ''} videos`}>
+      <Section
+        title={
+          loading && records.length === 0
+            ? t('Loading…')
+            : hasMore
+              ? t('{n}+ videos', { n: records.length })
+              : t('{n} videos', { n: records.length })
+        }
+      >
         {records.length === 0 && !loading ? (
-          <p className="muted">Nothing matches.</p>
+          <p className="muted">{t('Nothing matches.')}</p>
         ) : (
           <ul className={`history${loading ? ' refreshing' : ''}`}>
             {records.map((rec) => {
@@ -193,11 +232,11 @@ export function History({ settings, update, initialQuery }: PageProps & { initia
                     <DecisionBadge decision={rec.result.decision} />
                     <span className="history-text">
                       <span className="activity-title">
-                        {rec.isShort ? <span className="short-tag">Short</span> : null}
-                        {rec.title || 'Untitled video'}
+                        {rec.isShort ? <span className="short-tag">{t('Short')}</span> : null}
+                        {rec.title || t('Untitled video')}
                       </span>
                       <span className="small muted">
-                        {rec.channel.name || 'Unknown channel'} · {rec.result.reason}
+                        {rec.channel.name || t('Unknown channel')} · {reasonText(rec.result)}
                       </span>
                     </span>
                     <span className="small muted nowrap">{formatRelative(rec.lastSeenAt)}</span>
@@ -211,7 +250,7 @@ export function History({ settings, update, initialQuery }: PageProps & { initia
         {hasMore && last ? (
           <div className="load-more">
             <button type="button" className="btn" disabled={loading} onClick={() => void load(last.lastSeenAt)}>
-              Load more
+              {t('Load more')}
             </button>
           </div>
         ) : null}

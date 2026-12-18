@@ -2,6 +2,7 @@
  * Websites other than YouTube: Facebook, and any site the user adds. Each needs an optional
  * host permission that the user grants from the dashboard; nothing runs on a site before that.
  */
+import { msg } from '../i18n';
 
 /** Facebook pages the Facebook filter runs on. */
 export const FACEBOOK_ORIGINS = ['https://www.facebook.com/*', 'https://web.facebook.com/*'] as const;
@@ -28,19 +29,19 @@ export type SiteInput = { ok: true; host: string } | { ok: false; error: string 
  */
 export function parseSiteInput(raw: unknown): SiteInput {
   const text = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  if (!text) return { ok: false, error: 'Enter a website address, such as example.com.' };
+  if (!text) return { ok: false, error: msg('Enter a website address, such as example.com.') };
   let url: URL;
   try {
     url = new URL(/^[a-z][a-z0-9+.-]*:\/\//.test(text) ? text : `https://${text}`);
   } catch {
-    return { ok: false, error: 'That does not look like a website address.' };
+    return { ok: false, error: msg('That does not look like a website address.') };
   }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return { ok: false, error: 'Only web pages (https) can be filtered.' };
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return { ok: false, error: msg('Only web pages (https) can be filtered.') };
   const host = url.hostname.replace(/^www\./, '');
-  if (IPV4.test(host) || host.startsWith('[')) return { ok: false, error: 'Use the site’s name, not an IP address.' };
-  if (!HOSTNAME.test(host)) return { ok: false, error: 'That does not look like a website address.' };
+  if (IPV4.test(host) || host.startsWith('[')) return { ok: false, error: msg('Use the site’s name, not an IP address.') };
+  if (!HOSTNAME.test(host)) return { ok: false, error: msg('That does not look like a website address.') };
   if (RESERVED_HOSTS.some((r) => host === r || host.endsWith(`.${r}`))) {
-    return { ok: false, error: 'YouTube and Facebook have their own settings on this page.' };
+    return { ok: false, error: msg('YouTube and Facebook have their own settings on this page.') };
   }
   return { ok: true, host };
 }

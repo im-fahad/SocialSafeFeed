@@ -1,10 +1,10 @@
 import type { JSX } from 'react';
+import { categoryName, t } from '../../i18n';
 import {
   APPROVABLE_CATEGORIES,
   CATEGORY_GROUPS,
   RESTRICTED_CATEGORIES,
   categoriesInGroup,
-  categoryLabel,
   relatedCategories,
   type ApprovableCategoryId,
   type ApprovableDefinition,
@@ -13,6 +13,7 @@ import { LIMITS } from '../../shared/constants';
 import { sanitizeKeyword } from '../../shared/settings';
 import type { Settings } from '../../shared/types';
 import { TagInput, ToggleRow } from '../../ui/components';
+import { formatCount } from '../../ui/format';
 import { PageHeader, Section, type PageProps } from './shared';
 
 function setCategories(settings: Settings, ids: readonly ApprovableCategoryId[], value: boolean): Settings {
@@ -27,15 +28,15 @@ function CategoryRow({
   update,
 }: { cat: ApprovableDefinition<ApprovableCategoryId> } & Pick<PageProps, 'settings' | 'update'>): JSX.Element {
   const keywords = settings.keywords.category[cat.id];
-  const related = relatedCategories(cat.id).map(categoryLabel);
+  const related = relatedCategories(cat.id).map(categoryName);
   return (
     <div className="category-row">
       <ToggleRow
-        label={cat.label}
+        label={t(cat.label)}
         description={
           <>
-            {cat.description}
-            {related.length > 0 ? <span className="muted"> Overlaps with {related.join(', ')}.</span> : null}
+            {t(cat.description)}
+            {related.length > 0 ? <span className="muted"> {t('Overlaps with {list}.', { list: related.join(', ') })}</span> : null}
           </>
         }
         checked={settings.categories[cat.id]}
@@ -43,14 +44,14 @@ function CategoryRow({
       />
       <details className="details">
         <summary>
-          Custom keywords {keywords.length > 0 ? <span className="muted">({keywords.length})</span> : null}
+          {t('Custom keywords')} {keywords.length > 0 ? <span className="muted">({formatCount(keywords.length)})</span> : null}
         </summary>
         <TagInput
-          label={`Extra words that point to ${cat.label}`}
+          label={t('Extra words that point to {category}', { category: t(cat.label) })}
           values={keywords}
           max={LIMITS.keywordsPerList}
           normalize={sanitizeKeyword}
-          placeholder="e.g. a channel series name or topic"
+          placeholder={t('e.g. a channel series name or topic')}
           onChange={(next) =>
             void update((s) => ({
               ...s,
@@ -68,8 +69,11 @@ export function Categories({ settings, update }: PageProps): JSX.Element {
   return (
     <>
       <PageHeader
-        title="Categories"
-        description={`${enabledCount} of ${APPROVABLE_CATEGORIES.length} categories approved. A video is shown only if it clearly belongs to an approved category and passes every safety check. Overlapping categories do not hide each other: with Technology on and Programming off, a clear Technology video still shows.`}
+        title={t('Categories')}
+        description={t(
+          '{on} of {all} categories approved. A video is shown only if it clearly belongs to an approved category and passes every safety check. Overlapping categories do not hide each other: with Technology on and Programming off, a clear Technology video still shows.',
+          { on: enabledCount, all: APPROVABLE_CATEGORIES.length },
+        )}
       />
       <div className="stack">
         {CATEGORY_GROUPS.map((group) => {
@@ -79,8 +83,8 @@ export function Categories({ settings, update }: PageProps): JSX.Element {
           return (
             <Section
               key={group.id}
-              title={group.label}
-              description={`${group.description} ${on} of ${cats.length} approved.`}
+              title={t(group.label)}
+              description={`${t(group.description)} ${t('{on} of {all} approved.', { on, all: cats.length })}`}
               actions={
                 cats.length > 1 ? (
                   <>
@@ -90,7 +94,7 @@ export function Categories({ settings, update }: PageProps): JSX.Element {
                       disabled={on === cats.length}
                       onClick={() => void update((s) => setCategories(s, ids, true))}
                     >
-                      Approve all
+                      {t('Approve all')}
                     </button>
                     <button
                       type="button"
@@ -98,7 +102,7 @@ export function Categories({ settings, update }: PageProps): JSX.Element {
                       disabled={on === 0}
                       onClick={() => void update((s) => setCategories(s, ids, false))}
                     >
-                      Turn all off
+                      {t('Turn all off')}
                     </button>
                   </>
                 ) : undefined
@@ -113,13 +117,15 @@ export function Categories({ settings, update }: PageProps): JSX.Element {
           );
         })}
         <Section
-          title="Never approvable"
-          description="These are recognised so they can be hidden. They cannot be approved, and a video that mostly belongs to one of them is hidden even if it also mentions an approved topic."
+          title={t('Never approvable')}
+          description={t(
+            'These are recognised so they can be hidden. They cannot be approved, and a video that mostly belongs to one of them is hidden even if it also mentions an approved topic.',
+          )}
         >
           <ul className="plain-list">
             {RESTRICTED_CATEGORIES.map((cat) => (
               <li key={cat.id}>
-                <strong>{cat.label}</strong> <span className="muted">— {cat.description}</span>
+                <strong>{t(cat.label)}</strong> <span className="muted">— {t(cat.description)}</span>
               </li>
             ))}
           </ul>

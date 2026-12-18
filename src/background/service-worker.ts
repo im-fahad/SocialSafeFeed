@@ -2,6 +2,7 @@
  * Service worker entry point. Wires storage, classifiers and messaging together. All
  * listeners are registered synchronously at top level, as MV3 requires.
  */
+import { applyLanguage, t } from '../i18n';
 import { ClassificationEngine } from '../classifier/classification-engine';
 import { PixelThumbnailAnalyzer } from '../classifier/thumbnail-classifier';
 import { STORAGE_KEYS, TIMEOUTS } from '../shared/constants';
@@ -135,18 +136,25 @@ async function handleContent(request: ContentRequest, tabId: number | undefined)
 
 /** Checks the PIN and the video, records the grant, and tells the video's tab to look again. */
 async function grantShowOnce(request: Extract<AdminRequest, { type: 'grant-show-once' }>): Promise<ResponseMap['grant-show-once']> {
+  // The answer is shown to the parent as is, so write it in their interface language.
+  applyLanguage(await loadSettings(area).then((s) => s.uiLanguage, () => 'auto' as const));
   const verified = await lock.verify(request.pin);
   if (!verified.ok) {
     const seconds = Math.ceil(verified.waitMs / 1000);
     return {
       ok: false,
-      message: verified.reason === 'wait' || seconds > 0 ? `Too many wrong PINs. Try again in ${String(seconds)} seconds.` : 'That PIN is not right.',
+      message:
+        verified.reason === 'wait' || seconds > 0
+          ? t('Too many wrong PINs. Try again in {wait}.', { wait: t('{n} seconds', { n: seconds }) })
+          : t('That PIN is not right.'),
     };
   }
   const decision = await service.currentDecision(request.videoId, request.isShort);
-  if (!decision) return { ok: false, message: 'This video was not found. Open it again, then press "Show once" again.' };
+  if (!decision) return { ok: false, message: t('This video was not found. Open it again, then press “Show once” again.') };
   if (decision.decision !== 'ALLOWED') {
-    if (!canShowOnce(decision)) return { ok: false, message: 'This video was hidden for a safety reason, so it cannot be shown once. Change the rules instead.' };
+    if (!canShowOnce(decision)) {
+      return { ok: false, message: t('This video was hidden for a safety reason, so it cannot be shown once. Change the rules instead.') };
+    }
     const now = Date.now();
     await chrome.storage.session.set({ [STORAGE_KEYS.showOnce]: withGrant(await readGrants(), request.videoId, now) });
   }
@@ -155,7 +163,7 @@ async function grantShowOnce(request: Extract<AdminRequest, { type: 'grant-show-
     await chrome.tabs.sendMessage(tabId, { type: 'show-once-granted', videoId: request.videoId }).catch(() => undefined);
     await chrome.tabs.update(tabId, { active: true }).catch(() => undefined);
   }
-  return { ok: true, message: 'The video can play now. It stays allowed for the next 3 hours.' };
+  return { ok: true, message: t('The video can play now. It stays allowed for the next {n} hours.', { n: 3 }) };
 }
 
 const AI_TEST_SAMPLE = {

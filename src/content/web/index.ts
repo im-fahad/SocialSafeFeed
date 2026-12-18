@@ -3,6 +3,7 @@
  * every video on the page; this script shows embedded YouTube videos that are allowed and
  * stops any hidden video from playing.
  */
+import { applyLanguage } from '../../i18n';
 import { TIMEOUTS } from '../../shared/constants';
 import { parseTabRequest } from '../../shared/messages';
 import { rulesFingerprint } from '../../shared/settings';
@@ -48,6 +49,7 @@ function main(): void {
     const enabled = next.enabled && matchesCustomSite(location.hostname, next.sites.custom);
     const changed = version !== rulesVersion || enabled !== active;
     settings = next;
+    applyLanguage(next.uiLanguage);
     rulesVersion = version;
     active = enabled;
     if (enabled) root.removeAttribute(OFF_ATTR);

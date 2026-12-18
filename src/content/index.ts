@@ -5,6 +5,7 @@
  * so nothing here is on the critical path for safety: this script only grants visibility
  * once the service worker has allowed something.
  */
+import { applyLanguage } from '../i18n';
 import { CONTENT_TIMING, TIMEOUTS } from '../shared/constants';
 import { parseTabRequest } from '../shared/messages';
 import { defaultSettings, rulesFingerprint } from '../shared/settings';
@@ -80,6 +81,7 @@ function main(): void {
     const rulesChanged = nextVersion !== rulesVersion;
     const enabledChanged = next.enabled !== settings.enabled;
     settings = next;
+    applyLanguage(next.uiLanguage);
     rulesVersion = nextVersion;
     if (next.enabled) root.removeAttribute(OFF_ATTR);
     else root.setAttribute(OFF_ATTR, '');

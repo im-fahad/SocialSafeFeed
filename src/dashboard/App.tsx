@@ -1,5 +1,7 @@
 /** Dashboard shell: hash router, sidebar navigation and the master on/off switch. */
-import { useEffect, useSyncExternalStore, type JSX } from 'react';
+import { useEffect, useId, useSyncExternalStore, type JSX } from 'react';
+import { applyLanguage, msg, t } from '../i18n';
+import type { Settings, UiLanguage } from '../shared/types';
 import { Notice, Switch } from '../ui/components';
 import { useSettings } from '../ui/hooks';
 import { Icon, type IconName } from '../ui/icons';
@@ -17,17 +19,54 @@ import { Websites } from './pages/Websites';
 import type { PageProps } from './pages/shared';
 
 const ROUTES = [
-  { id: 'overview', label: 'Overview', icon: 'home' },
-  { id: 'categories', label: 'Categories', icon: 'grid' },
-  { id: 'approved', label: 'Approved channels', icon: 'check' },
-  { id: 'blocked', label: 'Blocked channels', icon: 'ban' },
-  { id: 'keywords', label: 'Keyword rules', icon: 'tag' },
-  { id: 'history', label: 'Filtering history', icon: 'clock' },
-  { id: 'filtering', label: 'Filtering', icon: 'sliders' },
-  { id: 'websites', label: 'Websites', icon: 'globe' },
-  { id: 'protection', label: 'Lock & protection', icon: 'key' },
-  { id: 'privacy', label: 'Privacy & AI', icon: 'lock' },
+  { id: 'overview', label: msg('Overview'), icon: 'home' },
+  { id: 'categories', label: msg('Categories'), icon: 'grid' },
+  { id: 'approved', label: msg('Approved channels'), icon: 'check' },
+  { id: 'blocked', label: msg('Blocked channels'), icon: 'ban' },
+  { id: 'keywords', label: msg('Keyword rules'), icon: 'tag' },
+  { id: 'history', label: msg('Filtering history'), icon: 'clock' },
+  { id: 'filtering', label: msg('Filtering'), icon: 'sliders' },
+  { id: 'websites', label: msg('Websites'), icon: 'globe' },
+  { id: 'protection', label: msg('Lock & protection'), icon: 'key' },
+  { id: 'privacy', label: msg('Privacy & AI'), icon: 'lock' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName }[];
+
+/** Language names are written in their own language, so each is readable whatever is chosen. */
+const LANGUAGES: readonly { value: UiLanguage; label: () => string }[] = [
+  { value: 'auto', label: () => t('Same as the browser') },
+  { value: 'en', label: () => 'English' },
+  { value: 'bn', label: () => 'বাংলা' },
+];
+
+function LanguagePicker({
+  settings,
+  update,
+}: {
+  settings: Settings;
+  update: (mutate: (current: Settings) => Settings) => Promise<boolean>;
+}): JSX.Element {
+  const id = useId();
+  return (
+    <label className="language-picker small" htmlFor={id}>
+      <span className="muted">{t('Language')}</span>
+      <select
+        id={id}
+        className="select"
+        value={settings.uiLanguage}
+        onChange={(e) => {
+          const next = LANGUAGES.find((l) => l.value === e.target.value)?.value ?? 'auto';
+          void update((s) => ({ ...s, uiLanguage: next }));
+        }}
+      >
+        {LANGUAGES.map((l) => (
+          <option key={l.value} value={l.value}>
+            {l.label()}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 /** Pages reached only from a link, not the sidebar. "show-once" opens without the PIN gate: it asks for the PIN itself. */
 const HIDDEN_ROUTES = ['show-once'] as const;
@@ -94,13 +133,17 @@ export function App(): JSX.Element {
   const { settings, error, update } = useSettings();
   const lock = useLock();
   const current = ROUTES.find((r) => r.id === route.id) ?? ROUTES[0];
+  // Set before anything below renders, so every t() call on this pass uses the chosen language.
+  const lang = settings ? applyLanguage(settings.uiLanguage, document) : null;
 
   useEffect(() => {
-    if (route.id !== 'show-once') document.title = `${current.label} · YouTube Safe Feed`;
-  }, [current.label, route.id]);
+    if (route.id !== 'show-once') document.title = `${t(current.label)} · YouTube Safe Feed`;
+  }, [current.label, route.id, lang]);
 
-  if (route.id === 'show-once') return <ShowOnce query={route.query} />;
-  if (!lock.status) return <p className="muted lock-loading">Loading…</p>;
+  // Wait for the settings (for the language) unless they failed to load.
+  const waiting = !settings && !error;
+  if (route.id === 'show-once') return waiting ? <p className="muted lock-loading">{t('Loading…')}</p> : <ShowOnce query={route.query} />;
+  if (!lock.status || waiting) return <p className="muted lock-loading">{t('Loading…')}</p>;
   if (lock.locked) return <LockScreen store={lock.store} status={lock.status} />;
 
   return (
@@ -113,41 +156,42 @@ export function App(): JSX.Element {
         {settings ? (
           <div className="master-toggle">
             <div>
-              <div className="strong">{settings.enabled ? 'Filtering on' : 'Filtering off'}</div>
-              <div className="small muted">{settings.enabled ? 'Strict allowlist' : 'YouTube is unfiltered'}</div>
+              <div className="strong">{settings.enabled ? t('Filtering on') : t('Filtering off')}</div>
+              <div className="small muted">{settings.enabled ? t('Strict allowlist') : t('YouTube is unfiltered')}</div>
             </div>
             <Switch
               checked={settings.enabled}
-              label="Filter YouTube"
+              label={t('Filter YouTube')}
               onChange={(next) => void update((s) => ({ ...s, enabled: next }))}
             />
           </div>
         ) : null}
         <LockBadge store={lock.store} status={lock.status} />
-        <nav aria-label="Dashboard">
+        <nav aria-label={t('Dashboard')}>
           <ul className="nav">
             {ROUTES.map((r) => (
               <li key={r.id}>
                 <a href={`#${r.id}`} aria-current={r.id === route.id ? 'page' : undefined}>
                   <Icon name={r.icon} />
-                  {r.label}
+                  {t(r.label)}
                 </a>
               </li>
             ))}
           </ul>
         </nav>
+        {settings ? <LanguagePicker settings={settings} update={update} /> : null}
       </aside>
       <main className="main">
         {error ? <Notice tone="error">{error}</Notice> : null}
         {settings ? (
           <>
             {settings.enabled ? null : (
-              <Notice tone="error">Filtering is off. Every YouTube video is visible until you turn it back on.</Notice>
+              <Notice tone="error">{t('Filtering is off. Every YouTube video is visible until you turn it back on.')}</Notice>
             )}
             <Page route={route} props={{ settings, update, navigate }} />
           </>
         ) : (
-          <p className="muted">Loading…</p>
+          <p className="muted">{t('Loading…')}</p>
         )}
       </main>
     </div>

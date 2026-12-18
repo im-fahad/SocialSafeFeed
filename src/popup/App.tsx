@@ -1,4 +1,5 @@
 import { useEffect, useState, type JSX } from 'react';
+import { applyLanguage, msg, t } from '../i18n';
 import { APPROVABLE_CATEGORIES, CATEGORY_GROUPS, categoriesInGroup } from '../rules/categories';
 import type { TabRequest } from '../shared/messages';
 import type { PageStats, ShortsMode, Strictness } from '../shared/types';
@@ -10,14 +11,14 @@ import { Icon } from '../ui/icons';
 import { LockBadge, UnlockForm, useLock } from '../ui/lock';
 
 const STRICTNESS_LABEL: Readonly<Record<Strictness, string>> = {
-  standard: 'Standard',
-  strict: 'Strict',
-  maximum: 'Maximum',
+  standard: msg('Standard'),
+  strict: msg('Strict'),
+  maximum: msg('Maximum'),
 };
 
 const SHORTS_OPTIONS = [
-  { value: 'approved-only', label: 'Approved only' },
-  { value: 'block-all', label: 'Block all' },
+  { value: 'approved-only', label: msg('Approved only') },
+  { value: 'block-all', label: msg('Block all') },
 ] as const satisfies readonly { value: ShortsMode; label: string }[];
 
 /** Asks the content script in the active tab how many items it showed and hid. */
@@ -53,7 +54,8 @@ export function App(): JSX.Element {
   const page = usePageStats();
   const lock = useLock();
 
-  if (!settings) return <div className="popup loading muted">Loading…</div>;
+  if (!settings) return <div className="popup loading muted">{t('Loading…')}</div>;
+  applyLanguage(settings.uiLanguage, document);
 
   const today = stats.daily[localDay(now)];
   const enabled = settings.enabled;
@@ -68,12 +70,12 @@ export function App(): JSX.Element {
           </span>
           <div>
             <h1>YouTube Safe Feed</h1>
-            <div className="small muted">{enabled ? 'Filtering is on' : 'Filtering is off'}</div>
+            <div className="small muted">{enabled ? t('Filtering is on') : t('Filtering is off')}</div>
           </div>
         </div>
         <Switch
           checked={enabled}
-          label="Filtering"
+          label={t('Filtering')}
           disabled={locked}
           onChange={(next) => void update((s) => ({ ...s, enabled: next }))}
         />
@@ -85,7 +87,7 @@ export function App(): JSX.Element {
         lock.locked ? (
           <section className="card popup-section" aria-labelledby="lock-heading">
             <h2 id="lock-heading" className="section-title">
-              <Icon name="lock" size={14} /> Locked by a parent
+              <Icon name="lock" size={14} /> {t('Locked by a parent')}
             </h2>
             <UnlockForm store={lock.store} status={lock.status} idPrefix="popup-unlock" />
           </section>
@@ -98,53 +100,59 @@ export function App(): JSX.Element {
         <div className="mode-line">
           <span className="badge">
             <Icon name="lock" size={12} />
-            Strict allowlist
+            {t('Strict allowlist')}
           </span>
           <span className="small muted">
-            {STRICTNESS_LABEL[settings.strictness]} level · only approved categories are shown
+            {t('{level} level · only approved categories are shown', { level: t(STRICTNESS_LABEL[settings.strictness]) })}
           </span>
         </div>
       ) : (
-        <Notice>Everything on YouTube is visible while filtering is off.</Notice>
+        <Notice>{t('Everything on YouTube is visible while filtering is off.')}</Notice>
       )}
 
       <section className="card popup-section" aria-labelledby="page-heading">
         <h2 id="page-heading" className="section-title">
-          This page
+          {t('This page')}
         </h2>
         {page ? (
           <div className="page-stats">
             <div>
-              <span className="page-value">{formatCount(page.allowed)}</span> shown
+              <span className="page-value">{formatCount(page.allowed)}</span> {t('shown')}
             </div>
             <div>
-              <span className="page-value">{formatCount(page.hidden)}</span> hidden
+              <span className="page-value">{formatCount(page.hidden)}</span> {t('hidden')}
             </div>
             {page.pending > 0 ? (
               <div>
-                <span className="page-value">{formatCount(page.pending)}</span> checking
+                <span className="page-value">{formatCount(page.pending)}</span> {t('checking')}
               </div>
             ) : null}
           </div>
         ) : (
-          <p className="small muted">Open a YouTube tab to see what was filtered there.</p>
+          <p className="small muted">{t('Open a YouTube tab to see what was filtered there.')}</p>
         )}
         <div className="today small muted">
-          Today: {formatCount(today?.allowed ?? 0)} shown · {formatCount(today ? hiddenCount(today) : 0)} hidden ·{' '}
-          {formatCount(stats.total)} scanned in total
+          {t('Today: {shown} shown · {hidden} hidden · {total} scanned in total', {
+            shown: formatCount(today?.allowed ?? 0),
+            hidden: formatCount(today ? hiddenCount(today) : 0),
+            total: formatCount(stats.total),
+          })}
         </div>
       </section>
 
       <section className="card popup-section" aria-labelledby="cat-heading">
         <h2 id="cat-heading" className="section-title">
-          Allowed categories{' '}
+          {t('Allowed categories')}{' '}
           <span className="muted">
-            {APPROVABLE_CATEGORIES.filter((c) => settings.categories[c.id]).length} of {APPROVABLE_CATEGORIES.length}
+            {t('{on} of {all}', {
+              on: APPROVABLE_CATEGORIES.filter((c) => settings.categories[c.id]).length,
+              all: APPROVABLE_CATEGORIES.length,
+            })}
           </span>
         </h2>
         {CATEGORY_GROUPS.map((group) => (
-          <div key={group.id} className="chip-group" role="group" aria-label={group.label}>
-            <div className="chip-group-label">{group.label}</div>
+          <div key={group.id} className="chip-group" role="group" aria-label={t(group.label)}>
+            <div className="chip-group-label">{t(group.label)}</div>
             <div className="chips">
               {categoriesInGroup(group.id).map((cat) => {
                 const on = settings.categories[cat.id];
@@ -160,7 +168,7 @@ export function App(): JSX.Element {
                     }
                   >
                     {on ? <Icon name="check" size={12} /> : null}
-                    {cat.label}
+                    {t(cat.label)}
                   </button>
                 );
               })}
@@ -171,12 +179,12 @@ export function App(): JSX.Element {
 
       <section className="card popup-section shorts-row" aria-labelledby="shorts-heading">
         <h2 id="shorts-heading" className="section-title">
-          Shorts
+          {t('Shorts')}
         </h2>
         <Segmented
-          label="Shorts"
+          label={t('Shorts')}
           value={settings.shortsMode}
-          options={SHORTS_OPTIONS}
+          options={SHORTS_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
           disabled={locked}
           onChange={(next) => void update((s) => ({ ...s, shortsMode: next }))}
         />
@@ -184,7 +192,7 @@ export function App(): JSX.Element {
 
       <footer className="popup-footer">
         <button type="button" className="btn primary" onClick={() => void chrome.runtime.openOptionsPage()}>
-          Open dashboard
+          {t('Open dashboard')}
           <Icon name="external" size={14} />
         </button>
       </footer>

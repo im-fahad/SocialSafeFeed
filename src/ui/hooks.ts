@@ -1,4 +1,5 @@
 /** Data hooks for extension pages. Storage is the source of truth; pages subscribe to it. */
+import { t } from '../i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { STORAGE_KEYS } from '../shared/constants';
 import type { Settings, Stats } from '../shared/types';
@@ -39,7 +40,7 @@ export function useSettings(): SettingsState {
       setError(null);
       return true;
     } catch (e) {
-      setError(e instanceof LockedError ? e.message : `Your change was not saved: ${errorMessage(e)}`);
+      setError(e instanceof LockedError ? e.message : t('Your change was not saved: {error}', { error: errorMessage(e) }));
       return false;
     }
   }, []);

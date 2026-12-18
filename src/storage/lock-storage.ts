@@ -4,6 +4,7 @@
  *
  * Reads fail closed: if the PIN record cannot be read, the lock reports a PIN and stays locked.
  */
+import { t } from '../i18n';
 import { STORAGE_KEYS } from '../shared/constants';
 import {
   NO_ATTEMPTS,
@@ -32,7 +33,7 @@ export type VerifyResult = { ok: true } | { ok: false; waitMs: number; reason: '
 
 export class LockedError extends Error {
   constructor() {
-    super('Settings are locked. Enter the PIN to make changes.');
+    super(t('Settings are locked. Enter the PIN to make changes.'));
     this.name = 'LockedError';
   }
 }
