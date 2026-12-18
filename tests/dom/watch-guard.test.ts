@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExtensionGoneError } from '../../src/content/messaging';
 import { Overlay } from '../../src/content/overlay';
-import { guardTarget, WatchGuard, type GuardTarget } from '../../src/content/watch-guard';
+import { guardTarget, SKIP_CONFIRM_MS, SKIP_LIMIT, WatchGuard, type GuardTarget } from '../../src/content/watch-guard';
 import type { DecisionSummary, FinalDecision, VideoMetadata } from '../../src/shared/types';
 import { vid } from '../helpers';
 
@@ -198,5 +198,138 @@ describe('WatchGuard', () => {
     t.guard.configure({ enabled: true, rulesChanged: true });
     expect(playerAllowed()).toBe(false);
     expect(t.calls).toHaveLength(2);
+  });
+});
+
+describe('Shorts that are not approved', () => {
+  /** YouTube's "Next video" button. Clicking it moves to the next Short unless `stuck`. */
+  function nextButton(first: number, options: { stuck?: boolean } = {}) {
+    const shorts = document.createElement('ytd-shorts');
+    const nav = document.createElement('div');
+    nav.id = 'navigation-button-down';
+    const button = document.createElement('button');
+    let current = first;
+    const clicks = vi.fn(() => {
+      if (options.stuck) return;
+      current++;
+      history.pushState(null, '', `/shorts/${vid(current)}`);
+    });
+    button.addEventListener('click', clicks);
+    nav.append(button);
+    shorts.append(nav);
+    document.body.append(shorts);
+    return clicks;
+  }
+
+  async function answer(t: ReturnType<typeof setup>, decision: FinalDecision): Promise<void> {
+    const call = t.calls.at(-1);
+    call?.resolve(summary(call.target.videoId, decision));
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it('skips to the next Short without showing the blocked one', async () => {
+    const clicks = nextButton(1);
+    const t = setup(`/shorts/${vid(1)}`);
+    guardToStop = t.guard;
+    await answer(t, 'BLOCKED');
+    expect(clicks).toHaveBeenCalledTimes(1);
+    expect(playerAllowed()).toBe(false);
+    expect(t.showBlocked).not.toHaveBeenCalled();
+    expect(t.showPending).toHaveBeenLastCalledWith('Skipping a Short that isn’t approved…');
+
+    await vi.advanceTimersByTimeAsync(300);
+    expect(t.calls.at(-1)?.target.videoId).toBe(vid(2));
+    await answer(t, 'ALLOWED');
+    expect(playerAllowed()).toBe(true);
+    expect(clicks).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips UNKNOWN Shorts too, and remembers them', async () => {
+    const clicks = nextButton(1);
+    const t = setup(`/shorts/${vid(1)}`);
+    guardToStop = t.guard;
+    await answer(t, 'UNKNOWN');
+    await vi.advanceTimersByTimeAsync(300);
+    await answer(t, 'ALLOWED');
+    // Scrolling back up to the skipped Short moves on again without asking the service worker.
+    history.pushState(null, '', `/shorts/${vid(1)}`);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(t.calls).toHaveLength(2);
+    expect(clicks).toHaveBeenCalledTimes(2);
+    expect(playerAllowed()).toBe(false);
+  });
+
+  it('presses again, then shows the card, when YouTube does not move on', async () => {
+    const clicks = nextButton(1, { stuck: true });
+    const t = setup(`/shorts/${vid(1)}`);
+    guardToStop = t.guard;
+    await answer(t, 'BLOCKED');
+    await vi.advanceTimersByTimeAsync(SKIP_CONFIRM_MS);
+    expect(clicks).toHaveBeenCalledTimes(2);
+    expect(t.showBlocked).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(SKIP_CONFIRM_MS);
+    expect(t.showBlocked).toHaveBeenCalledWith('This Short is not on your approved list', 'Not approved', expect.any(Array));
+    expect(playerAllowed()).toBe(false);
+  });
+
+  it('shows the card when there is no next button', async () => {
+    const t = setup(`/shorts/${vid(1)}`);
+    guardToStop = t.guard;
+    await answer(t, 'BLOCKED');
+    expect(t.showBlocked).toHaveBeenCalledWith('This Short is not on your approved list', 'Not approved', expect.any(Array));
+  });
+
+  it(`stops after ${String(SKIP_LIMIT)} Shorts in a row and offers to keep looking`, async () => {
+    const clicks = nextButton(1);
+    const t = setup(`/shorts/${vid(1)}`);
+    guardToStop = t.guard;
+    for (let i = 0; i < SKIP_LIMIT; i++) {
+      await answer(t, 'BLOCKED');
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    expect(clicks).toHaveBeenCalledTimes(SKIP_LIMIT);
+    expect(t.showBlocked).not.toHaveBeenCalled();
+
+    await answer(t, 'BLOCKED');
+    expect(clicks).toHaveBeenCalledTimes(SKIP_LIMIT);
+    expect(t.showBlocked).toHaveBeenCalledWith('No approved Shorts nearby', expect.any(String), expect.any(Array));
+    expect(playerAllowed()).toBe(false);
+
+    const actions = t.showBlocked.mock.calls.at(-1)?.[2] ?? [];
+    expect(actions.map((a) => a.label)).toEqual(['Keep looking', 'Home']);
+    actions[0]?.run();
+    expect(clicks).toHaveBeenCalledTimes(SKIP_LIMIT + 1);
+  });
+
+  it('starts counting again after an approved Short', async () => {
+    const clicks = nextButton(1);
+    const t = setup(`/shorts/${vid(1)}`);
+    guardToStop = t.guard;
+    for (let i = 0; i < SKIP_LIMIT; i++) {
+      await answer(t, 'BLOCKED');
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    await answer(t, 'ALLOWED');
+    history.pushState(null, '', `/shorts/${vid(500)}`);
+    await vi.advanceTimersByTimeAsync(300);
+    await answer(t, 'BLOCKED');
+    expect(clicks).toHaveBeenCalledTimes(SKIP_LIMIT + 1);
+    expect(t.showBlocked).not.toHaveBeenCalled();
+  });
+
+  it('does not skip when Shorts are turned off, or on the watch page', async () => {
+    const clicks = nextButton(1);
+    const t = setup(`/shorts/${vid(1)}`);
+    guardToStop = t.guard;
+    const call = t.calls[0];
+    call?.resolve({ ...summary(vid(1), 'BLOCKED'), reasonCode: 'shorts-disabled', reason: 'Shorts are blocked' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.showBlocked).toHaveBeenCalledWith('Shorts are turned off', 'Shorts are blocked', expect.any(Array));
+
+    history.pushState(null, '', `/watch?v=${vid(7)}`);
+    await vi.advanceTimersByTimeAsync(300);
+    await answer(t, 'BLOCKED');
+    expect(t.showBlocked).toHaveBeenLastCalledWith('This video is not on your approved list', 'Not approved', expect.any(Array));
+    expect(clicks).not.toHaveBeenCalled();
   });
 });

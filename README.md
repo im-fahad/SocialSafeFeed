@@ -62,7 +62,7 @@ After you change the code, run `npm run build` (or keep `npm run dev` running). 
 | Filtering         | Strictness (standard, strict, maximum); music and dance filters; thumbnail check; Shorts mode; re-check all videos; reset                                               |
 | Privacy & AI      | History retention, export and import settings, delete data, optional AI review                                                                                          |
 
-**Shorts:** the choices are "Allow approved Shorts only" (the default) or "Block all Shorts". Shorts go through the same checks as ordinary videos.
+**Shorts:** the choices are "Allow approved Shorts only" (the default) or "Block all Shorts". Shorts go through the same checks as ordinary videos. In the Shorts player, a Short that is not approved is skipped: the extension presses YouTube's "Next video" button for you, and the skipped Short is never shown. If 20 Shorts in a row are not approved, or the next Short cannot be reached, it stops and shows a message instead.
 
 ## Categories
 
@@ -273,7 +273,7 @@ So a YouTube redesign shows up as missing videos, never as unfiltered ones. The 
   - The thumbnail check is a simple skin-tone heuristic: a weak signal, not image recognition.
   - Expect some good videos to be hidden. Approve their channel or add allowed words.
 - **Approving a channel by name only can be spoofed** by a channel with the same display name. Approve by @handle where possible. Even then, approval never skips the safety checks.
-- **Shorts player:** while the next Short is being checked, it is hidden behind a "Checking…" card. A very fast swipe may show the first frame of the next Short for an instant.
+- **Shorts player:** while a Short is being checked or skipped, it stays hidden behind a small notice. Each skip takes about half a second. A very fast swipe may still show the first frame of the next Short for an instant.
 - **Not filtered:**
   - comments under allowed videos
   - search suggestions as you type
