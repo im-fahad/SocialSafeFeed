@@ -1,0 +1,4 @@
+# GitHub Pages site for the privacy policy (Settings → Pages → Deploy from branch: main, /docs).
+title: Social Safe Feed
+description: A Chrome extension that shows only the videos you approve.
+theme: jekyll-theme-primer
