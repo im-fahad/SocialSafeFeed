@@ -96,5 +96,5 @@ function main(): void {
 try {
   main();
 } catch (error) {
-  console.error('[YouTube Safe Feed] Website content script failed to start', error);
+  console.error('[Social Safe Feed] Website content script failed to start', error);
 }

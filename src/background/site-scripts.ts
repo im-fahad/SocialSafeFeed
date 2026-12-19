@@ -98,7 +98,7 @@ export class SiteScripts {
     const run = this.chain.then(() => this.apply(sites));
     this.chain = run.catch((error: unknown) => {
       this.lastKey = ''; // try again on the next change
-      console.error('[YouTube Safe Feed] Could not update website scripts', error);
+      console.error('[Social Safe Feed] Could not update website scripts', error);
     });
     return run;
   }

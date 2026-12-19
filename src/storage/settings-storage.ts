@@ -21,7 +21,7 @@ export async function loadSettings(area: KeyValueArea = chromeLocalArea()): Prom
     const raw = await area.get(STORAGE_KEYS.settings);
     return sanitizeSettings(raw[STORAGE_KEYS.settings]);
   } catch (error) {
-    console.warn('[YouTube Safe Feed] Could not read settings; using strict defaults.', error);
+    console.warn('[Social Safe Feed] Could not read settings; using strict defaults.', error);
     return defaultSettings();
   }
 }

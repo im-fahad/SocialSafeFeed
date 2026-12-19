@@ -60,7 +60,7 @@ export function ShowOnce({ query }: { query: URLSearchParams }): JSX.Element {
   }, [videoId]);
 
   useEffect(() => {
-    document.title = `${t('Show once')} · YouTube Safe Feed`;
+    document.title = `${t('Show once')} · Social Safe Feed`;
   }, []);
 
   if (!target) {

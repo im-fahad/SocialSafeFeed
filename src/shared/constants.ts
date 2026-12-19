@@ -20,6 +20,7 @@ export const STORAGE_KEYS = {
   profiles: 'ysf.profiles',
 } as const;
 
+// Kept from the extension's first name (YouTube Safe Feed): renaming it would lose the stored history.
 export const DB_NAME = 'youtube-safe-feed';
 export const DB_VERSION = 1;
 

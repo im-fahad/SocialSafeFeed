@@ -163,7 +163,7 @@ export function App(): JSX.Element {
 
   useEffect(() => {
     if (OPEN_ROUTES.has(route.id)) return;
-    document.title = `${route.id === 'setup' ? t('Quick setup') : t(current.label)} · YouTube Safe Feed`;
+    document.title = `${route.id === 'setup' ? t('Quick setup') : t(current.label)} · Social Safe Feed`;
   }, [current.label, route.id, lang]);
 
   // Wait for the settings (for the language) unless they failed to load.
@@ -180,17 +180,17 @@ export function App(): JSX.Element {
       <aside className="sidebar">
         <div className="brand">
           <Icon name="shield" size={20} />
-          <span>YouTube Safe Feed</span>
+          <span>Social Safe Feed</span>
         </div>
         {settings ? (
           <div className="master-toggle">
             <div>
               <div className="strong">{settings.enabled ? t('Filtering on') : t('Filtering off')}</div>
-              <div className="small muted">{settings.enabled ? t('Strict allowlist') : t('YouTube is unfiltered')}</div>
+              <div className="small muted">{settings.enabled ? t('Strict allowlist') : t('Nothing is filtered')}</div>
             </div>
             <Switch
               checked={settings.enabled}
-              label={t('Filter YouTube')}
+              label={t('Filtering')}
               onChange={(next) => void update((s) => ({ ...s, enabled: next }))}
             />
           </div>
@@ -221,7 +221,7 @@ export function App(): JSX.Element {
         {settings ? (
           <>
             {settings.enabled ? null : (
-              <Notice tone="error">{t('Filtering is off. Every YouTube video is visible until you turn it back on.')}</Notice>
+              <Notice tone="error">{t('Filtering is off. Every video is visible until you turn it back on.')}</Notice>
             )}
             <Page route={route} props={{ settings, update, navigate }} />
           </>

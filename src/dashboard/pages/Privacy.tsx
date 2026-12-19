@@ -422,7 +422,7 @@ function DataSection({ settings, update }: Pick<PageProps, 'settings' | 'update'
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `youtube-safe-feed-settings-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `social-safe-feed-settings-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1_000);
   };
@@ -444,7 +444,7 @@ function DataSection({ settings, update }: Pick<PageProps, 'settings' | 'update'
     }
     const next = settingsFromImport(parsed);
     if (!next) {
-      setMessage({ tone: 'error', text: t('That file is not a YouTube Safe Feed settings file.') });
+      setMessage({ tone: 'error', text: t('That file is not a Social Safe Feed settings file.') });
       return;
     }
     if (await update(() => next)) {

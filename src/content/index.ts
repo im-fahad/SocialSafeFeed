@@ -164,5 +164,5 @@ try {
 } catch (error) {
   // Never leave the page in an unfiltered state because of a startup error: the manifest
   // stylesheet keeps everything hidden. Log for debugging.
-  console.error('[YouTube Safe Feed] Content script failed to start', error);
+  console.error('[Social Safe Feed] Content script failed to start', error);
 }

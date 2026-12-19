@@ -116,7 +116,7 @@ export function App(): JSX.Element {
             <Icon name="shield" size={18} />
           </span>
           <div>
-            <h1>YouTube Safe Feed</h1>
+            <h1>Social Safe Feed</h1>
             <div className="small muted">{enabled ? t('Filtering is on') : t('Filtering is off')}</div>
           </div>
         </div>
@@ -156,7 +156,7 @@ export function App(): JSX.Element {
           </span>
         </div>
       ) : (
-        <Notice>{t('Everything on YouTube is visible while filtering is off.')}</Notice>
+        <Notice>{t('Every video is visible while filtering is off.')}</Notice>
       )}
 
       <section className="card popup-section" aria-labelledby="page-heading">

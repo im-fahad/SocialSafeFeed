@@ -123,7 +123,7 @@ export class Overlay {
     this.mode = 'orphan';
     this.render('blocking', (card) => {
       card.append(
-        this.text('h2', 'title', t('YouTube Safe Feed was updated')),
+        this.text('h2', 'title', t('Social Safe Feed was updated')),
         this.text('p', 'reason', t('Reload this page to keep filtering. New videos stay hidden until then.')),
         this.buttons([{ label: t('Reload page'), primary: true, run: () => this.doc.location.reload() }]),
       );

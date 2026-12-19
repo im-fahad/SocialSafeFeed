@@ -71,7 +71,7 @@ export class ClassificationService {
 
   constructor(private readonly deps: ServiceDeps) {
     this.now = deps.now ?? Date.now;
-    this.log = deps.log ?? ((message, error) => console.warn(`[YouTube Safe Feed] ${message}`, error ?? ''));
+    this.log = deps.log ?? ((message, error) => console.warn(`[Social Safe Feed] ${message}`, error ?? ''));
   }
 
   applySettings(settings: Settings): void {

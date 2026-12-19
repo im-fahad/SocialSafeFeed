@@ -38,7 +38,7 @@ export class StatsAccumulator implements StatsRecorder {
     this.pending.push(change);
     this.timer ??= setTimeout(() => {
       this.timer = null;
-      void this.flush().catch((error: unknown) => console.warn('[YouTube Safe Feed] Could not save stats', error));
+      void this.flush().catch((error: unknown) => console.warn('[Social Safe Feed] Could not save stats', error));
     }, FLUSH_DELAY_MS);
   }
 

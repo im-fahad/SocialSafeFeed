@@ -73,7 +73,7 @@ export function chromePolicies(options: PolicyOptions): PolicyEntry[] {
       {
         name: 'ExtensionInstallForcelist',
         value: [`${options.storeExtensionId};${WEB_STORE_UPDATE_URL}`],
-        effect: msg('YouTube Safe Feed is always installed and cannot be turned off or removed.'),
+        effect: msg('Social Safe Feed is always installed and cannot be turned off or removed.'),
       },
       { name: 'DeveloperToolsAvailability', value: 2, effect: msg('Developer tools are turned off.') },
     );
@@ -105,7 +105,11 @@ export interface ProfileIds {
 
 const UUID = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
 
-/** A .mobileconfig profile with the Chrome policies, for System Settings → Privacy & Security → Profiles. */
+/**
+ * A .mobileconfig profile with the Chrome policies, for System Settings → Privacy & Security → Profiles.
+ * Its identifiers keep the extension's first name, so a new download replaces a profile that is
+ * already installed instead of being added next to it.
+ */
 export function macProfile(options: PolicyOptions, ids: ProfileIds): string {
   if (!UUID.test(ids.profileUuid) || !UUID.test(ids.payloadUuid)) throw new Error('Invalid profile UUID.');
   const keys = chromePolicies(options)
@@ -132,9 +136,9 @@ ${keys}
     </dict>
   </array>
   <key>PayloadDisplayName</key>
-  <string>YouTube Safe Feed – Chrome protection</string>
+  <string>Social Safe Feed – Chrome protection</string>
   <key>PayloadDescription</key>
-  <string>Chrome settings that keep YouTube Safe Feed from being bypassed.</string>
+  <string>Chrome settings that keep Social Safe Feed from being bypassed.</string>
   <key>PayloadIdentifier</key>
   <string>app.youtubesafefeed.policy</string>
   <key>PayloadType</key>

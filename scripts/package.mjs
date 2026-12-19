@@ -1,5 +1,5 @@
 /**
- * Zips dist/ into release/youtube-safe-feed-<version>.zip for the Chrome Web Store or for
+ * Zips dist/ into release/social-safe-feed-<version>.zip for the Chrome Web Store or for
  * sharing. Minimal ZIP writer (deflate, no external dependencies). Run after a build.
  */
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
@@ -82,7 +82,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const manifest = JSON.parse(await readFile(path.join(dist, 'manifest.json'), 'utf8'));
   const outDir = path.join(root, 'release');
   await mkdir(outDir, { recursive: true });
-  const target = path.join(outDir, `youtube-safe-feed-${manifest.version}.zip`);
+  const target = path.join(outDir, `social-safe-feed-${manifest.version}.zip`);
   await writeFile(target, await zipDirectory(dist));
   console.log(`Packaged ${path.relative(root, target)}`);
 }

@@ -64,6 +64,6 @@ if (window.top !== window) {
   try {
     main();
   } catch (error) {
-    console.error('[YouTube Safe Feed] Embedded player script failed to start', error);
+    console.error('[Social Safe Feed] Embedded player script failed to start', error);
   }
 }

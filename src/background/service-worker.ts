@@ -76,7 +76,7 @@ function syncSiteScripts(force: boolean): void {
 /** Adds or removes the YouTube-Restrict header rule to match the settings. */
 function applyRestrictedMode(settings: Settings): void {
   void syncRestrictedMode(chrome.declarativeNetRequest, effectiveRestrictedMode(settings)).catch((error: unknown) => {
-    console.warn('[YouTube Safe Feed] Could not update the Restricted Mode rule:', errorMessage(error));
+    console.warn('[Social Safe Feed] Could not update the Restricted Mode rule:', errorMessage(error));
   });
 }
 

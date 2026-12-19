@@ -251,6 +251,6 @@ export function startSocialSite(items: SocialItems, buildCss: () => string): voi
   try {
     runSocialSite(items, buildCss);
   } catch (error) {
-    console.error(`[YouTube Safe Feed] ${items.spec.siteName} content script failed to start`, error);
+    console.error(`[Social Safe Feed] ${items.spec.siteName} content script failed to start`, error);
   }
 }

@@ -141,7 +141,7 @@ function PolicySection({ youtubeRestrict }: { youtubeRestrict: PolicyOptions['yo
             <li>{t('Download the profile.')}</li>
             <li>
               {t(
-                'Open System Settings → Privacy & Security → Profiles, double-click “YouTube Safe Feed – Chrome protection” and install it.',
+                'Open System Settings → Privacy & Security → Profiles, double-click “Social Safe Feed – Chrome protection” and install it.',
               )}
             </li>
             <li>{t('Quit Chrome and open it again. chrome://policy lists the policies.')}</li>
@@ -151,7 +151,7 @@ function PolicySection({ youtubeRestrict }: { youtubeRestrict: PolicyOptions['yo
             className="btn"
             onClick={() =>
               download(
-                'youtube-safe-feed-chrome.mobileconfig',
+                'social-safe-feed-chrome.mobileconfig',
                 macProfile(options, { profileUuid: crypto.randomUUID(), payloadUuid: crypto.randomUUID() }),
                 'application/x-apple-aspen-config',
               )
@@ -168,7 +168,7 @@ function PolicySection({ youtubeRestrict }: { youtubeRestrict: PolicyOptions['yo
             <li>{t('Double-click it and accept. This needs an administrator account.')}</li>
             <li>{t('Quit Chrome and open it again. chrome://policy lists the policies.')}</li>
           </ol>
-          <button type="button" className="btn" onClick={() => download('youtube-safe-feed-chrome.reg', windowsReg(options), 'text/plain')}>
+          <button type="button" className="btn" onClick={() => download('social-safe-feed-chrome.reg', windowsReg(options), 'text/plain')}>
             <Icon name="download" size={14} />
             {t('Download Windows file')}
           </button>

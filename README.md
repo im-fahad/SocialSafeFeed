@@ -1,6 +1,6 @@
-# YouTube Safe Feed
+# Social Safe Feed
 
-A Chrome extension (Manifest V3) that turns YouTube into a strict allowlist. It shows a video only after the extension has checked it and placed it in a category you approved. Anything it cannot classify confidently is hidden.
+(First called YouTube Safe Feed.) A Chrome extension (Manifest V3) that turns YouTube into a strict allowlist. It shows a video only after the extension has checked it and placed it in a category you approved. Anything it cannot classify confidently is hidden.
 
 You can also turn it on for Facebook (Watch, reels and videos in the feed), Instagram (Reels and posts), TikTok (the website, not the app) and other websites you add. See [Facebook, Instagram, TikTok and other websites](#facebook-instagram-tiktok-and-other-websites).
 
@@ -43,7 +43,7 @@ npm run build
 3. Click **Load unpacked** and choose the `dist/` folder.
 4. The setup wizard opens. Choose who uses this browser and which channel packs to add, then reload any open YouTube tabs. See [Quick setup](#quick-setup).
 
-`npm run package` runs every check and writes `release/youtube-safe-feed-<version>.zip`. You can upload that file to the Chrome Web Store, or keep it as a backup.
+`npm run package` runs every check and writes `release/social-safe-feed-<version>.zip`. You can upload that file to the Chrome Web Store, or keep it as a backup.
 
 After you change the code, run `npm run build` (or keep `npm run dev` running). Then click the reload icon on the extension's card in `chrome://extensions`. Open YouTube tabs show a "reload this page" notice until you reload them.
 
@@ -125,7 +125,7 @@ The extension adds the `YouTube-Restrict` header to requests to YouTube, the met
 
 ## Facebook, Instagram, TikTok and other websites
 
-YouTube is always filtered. Other sites are off until you turn them on under **Settings → Websites**. Chrome asks for access to each site when you turn it on, and the extension gets no access to a site you have not turned on. Reload tabs that were already open.
+**Settings → Websites** lists every site the extension filters. YouTube comes first and is always filtered: its switch there only shows that, and the **Filtering** switch at the top of the settings menu (or in the popup) turns filtering off on every site at once. Other sites are off until you turn them on. Chrome asks for access to each site when you turn it on, and the extension gets no access to a site you have not turned on. Reload tabs that were already open.
 
 **Facebook** (switch "Filter Facebook videos and reels"; Chrome asks for access to `facebook.com` and to `fbcdn.net`, the server Facebook loads images from):
 

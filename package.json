@@ -1,5 +1,5 @@
 {
-  "name": "youtube-safe-feed",
+  "name": "social-safe-feed",
   "version": "1.0.0",
   "private": true,
   "description": "Chrome extension that turns YouTube into a strict, allowlist-only feed.",

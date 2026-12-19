@@ -1,5 +1,6 @@
 /**
- * Facebook, Instagram, TikTok and the user's own websites. Nothing runs on a site until the user turns it on here
+ * Every site the extension filters: YouTube (always on while filtering is on), then Facebook,
+ * Instagram, TikTok and the user's own websites. Nothing runs on those until the user turns it on here
  * and Chrome grants access to it; each permission is requested inside the user's click, the only
  * time Chrome shows its prompt, and given back when the site is turned off or removed.
  */
@@ -205,18 +206,35 @@ export function Websites({ settings, update }: PageProps): JSX.Element {
       <PageHeader
         title={t('Websites')}
         description={t(
-          'YouTube is always filtered. Turn on Facebook, Instagram or TikTok, or add other websites, to filter their videos with the same rules: only videos in your approved categories are shown.',
+          'Choose where videos are filtered. YouTube is always filtered; turn on Facebook, Instagram or TikTok, or add other websites. Every site uses the same rules: only videos in your approved categories are shown.',
         )}
       />
       <div className="stack">
         {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+
+        <Section title="YouTube" actions={<Status on={settings.enabled} granted />}>
+          <ToggleRow
+            label={t('Filter YouTube videos and Shorts')}
+            description={t(
+              'Home, search, subscriptions, channel and watch pages, playlists and Shorts. YouTube is always filtered: the switch at the top of the menu turns filtering off on every site.',
+            )}
+            checked={settings.enabled}
+            disabled
+            onChange={() => undefined}
+          />
+          <ul className="plain-list small muted">
+            <li>{t('YouTube’s own Restricted Mode is set under Filtering, as an extra layer under your approved categories.')}</li>
+            <li>{t('Titles, channels and descriptions are checked on this device. If you turned Claude on, some are also sent to Claude for review.')}</li>
+            <li>{t('{site} changes its pages often. If something slips through or everything is hidden, reload the tab.', { site: 'YouTube' })}</li>
+          </ul>
+        </Section>
 
         {SOCIAL_SITES.map((site) => {
           const name = SITE_NAMES[site];
           const on = settings.sites[site];
           const text = siteText(site);
           return (
-            <Section key={site} title={name} actions={<Status on={on} granted={access[site]} />}>
+            <Section key={site} title={name} actions={<Status on={settings.enabled && on} granted={access[site]} />}>
               <ToggleRow label={text.label} description={text.description} checked={on} onChange={(next) => void setSocial(site, next)} />
               {on && access[site] === false ? (
                 <div className="button-row">
@@ -286,7 +304,7 @@ export function Websites({ settings, update }: PageProps): JSX.Element {
                       <div className="small muted">{t('and its subdomains')}</div>
                     </td>
                     <td>
-                      <Status on granted={access[host]} />
+                      <Status on={settings.enabled} granted={access[host]} />
                     </td>
                     <td className="row-actions">
                       {access[host] === false ? (

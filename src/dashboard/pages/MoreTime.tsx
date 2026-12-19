@@ -42,7 +42,7 @@ export function MoreTime({ query, settings }: { query: URLSearchParams; settings
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   useEffect(() => {
-    document.title = `${t('More time')} · YouTube Safe Feed`;
+    document.title = `${t('More time')} · Social Safe Feed`;
   }, []);
 
   const hasPin = status?.hasPin ?? true;
