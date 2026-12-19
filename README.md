@@ -418,6 +418,8 @@ The report is built in the settings page from what is already stored on this com
 
 ## Privacy and permissions
 
+The full privacy policy is in [docs/privacy.md](docs/privacy.md). The Chrome Web Store listing text, permission reasons and images are in [store/](store/).
+
 **Permissions:**
 
 | Permission                                              | Why                                                                                                                                  |
@@ -559,6 +561,8 @@ src/
   popup/, dashboard/, ui/   React pages and shared components
 models/         the on-device image model (NSFWJS MobileNetV2) and its licence
 scripts/        build, icon generation, packaging, image-model extraction
+docs/           the privacy policy and a short home page, for GitHub Pages
+store/          Chrome Web Store listing text, screenshots and promo tile
 ```
 
 ### Adding a category
